@@ -93,6 +93,7 @@ body.show { cursor: none; }
 .handle.pt { width: 18px; height: 18px; border-color: var(--color-accent); background: color-mix(in oklab, var(--color-accent) 18%, transparent); }
 .handle.pt.sel { background: var(--color-accent); }
 .zpoly { fill: none; stroke: color-mix(in oklab, var(--color-handle) 50%, transparent); stroke-width: 1; stroke-dasharray: 6 5; }
+.zpoly.is-hidden { stroke-dasharray: 2 6; }
 .zpoly.is-sel { fill: color-mix(in oklab, var(--color-accent) 6%, transparent); stroke: var(--color-accent); stroke-width: 2; stroke-dasharray: none; }
 .zmesh { fill: none; stroke: color-mix(in oklab, var(--color-accent) 45%, transparent); stroke-width: 1; }
 .zlabel { fill: var(--color-ink-2); font: 13px var(--font-body); text-anchor: middle; }
@@ -114,6 +115,11 @@ body.show { cursor: none; }
 .duo { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2xs); }
 .duo:has(> [hidden]) > :not([hidden]) { grid-column: 1 / -1; }
 .stack { display: grid; gap: var(--space-2xs); margin-top: var(--space-xs); }
+.scenebar { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: var(--space-2xs); padding: var(--space-2xs); border: 1px solid var(--color-rule); border-radius: var(--radius-input); }
+.scenebar__cur { display: grid; gap: var(--space-3xs); min-width: 0; min-height: 40px; padding: var(--space-2xs) var(--space-xs); border: 0; border-radius: var(--radius-input); background: none; color: var(--color-ink); text-align: left; cursor: pointer; transition: background-color var(--dur-micro) var(--ease-out); }
+.scenebar__cur:hover { background: var(--color-paper-2); }
+.scenebar__name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 650; }
+.scenebar__meta { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--color-muted); font-size: var(--text-xs); font-variant-numeric: tabular-nums; }
 .status { min-height: 1lh; color: var(--color-muted); font-size: var(--text-xs); line-height: 1.4; }
 
 /* Boutons : huit états */
@@ -138,7 +144,7 @@ body.show { cursor: none; }
 
 /* Onglets */
 .tabs { display: flex; gap: var(--space-2xs); padding: 0 var(--space-sm); border-bottom: 1px solid var(--color-rule); }
-.tabs [role="tab"] { min-height: 40px; margin-bottom: -1px; padding: 0 var(--space-sm); border: 0; border-bottom: 2px solid transparent; background: none; color: var(--color-muted); font-weight: 500; white-space: nowrap; cursor: pointer; transition: color var(--dur-micro) var(--ease-out); }
+.tabs [role="tab"] { min-height: 40px; margin-bottom: -1px; padding: 0 var(--space-xs); border: 0; border-bottom: 2px solid transparent; background: none; color: var(--color-muted); font-weight: 500; white-space: nowrap; cursor: pointer; transition: color var(--dur-micro) var(--ease-out); }
 .tabs [role="tab"]:hover { color: var(--color-ink-2); }
 .tabs [role="tab"][aria-selected="true"] { color: var(--color-ink); border-bottom-color: var(--color-accent); }
 .tabs [role="tab"]:focus-visible { outline-offset: -2px; }
@@ -158,6 +164,9 @@ body.show { cursor: none; }
 .zrow[aria-current="true"] { background: color-mix(in oklab, var(--color-accent) 11%, var(--color-paper)); }
 .zrow__pick { display: grid; grid-template-columns: 40px minmax(0, 1fr); column-gap: var(--space-sm); row-gap: var(--space-3xs); align-items: center; min-width: 0; min-height: 48px; padding: var(--space-xs); border: 0; background: none; color: var(--color-ink); text-align: left; cursor: pointer; }
 .zrow__pick:focus-visible { outline-offset: -2px; }
+.zrow--plain .zrow__pick { grid-template-columns: minmax(0, 1fr); }
+.zrow.is-hidden .zrow__name { color: var(--color-muted); }
+.zrow.is-hidden .zrow__map polygon { fill: none; stroke-dasharray: 2 2; }
 .zrow__map { grid-row: span 2; width: 40px; height: auto; }
 .zrow__map rect { fill: var(--color-stage); stroke: var(--color-rule); }
 .zrow__map polygon { fill: color-mix(in oklab, var(--color-ink-2) 35%, transparent); stroke: var(--color-ink-2); stroke-width: 1; }
@@ -189,6 +198,7 @@ body.show { cursor: none; }
 .field--name input::placeholder { color: var(--color-muted); font-weight: 400; opacity: 1; }
 .row { display: flex; flex-wrap: wrap; gap: var(--space-2xs); margin-top: var(--space-xs); }
 .row--split { justify-content: space-between; margin-top: var(--space-lg); padding-top: var(--space-sm); border-top: 1px solid var(--color-rule); }
+.row--split.row--end { justify-content: flex-end; }
 .media { display: grid; gap: var(--space-2xs); padding: var(--space-xs) 0; }
 .media .note { margin-top: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
@@ -219,6 +229,8 @@ kbd { display: inline-block; min-width: 1.6em; padding: 0 var(--space-2xs); bord
   <symbol id="i-up" viewBox="0 0 16 16"><path d="M4 10l4-4 4 4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></symbol>
   <symbol id="i-down" viewBox="0 0 16 16"><path d="M4 6l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></symbol>
   <symbol id="i-plus" viewBox="0 0 16 16"><path d="M8 3v10M3 8h10" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></symbol>
+  <symbol id="i-left" viewBox="0 0 16 16"><path d="M10 4l-4 4 4 4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-right" viewBox="0 0 16 16"><path d="M6 4l4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></symbol>
   <symbol id="i-side" viewBox="0 0 16 16"><rect x="2" y="3" width="12" height="10" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M6.5 3v10" fill="none" stroke="currentColor" stroke-width="1.4"/></symbol>
 </svg>
 <div id="stage" aria-hidden="true"><canvas id="gl" aria-hidden="true"></canvas><canvas id="fx" aria-hidden="true"></canvas></div>
@@ -241,6 +253,11 @@ kbd { display: inline-block; min-width: 1.6em; padding: 0 var(--space-2xs); bord
   <div id="pBody" class="p-body">
     <section class="console" aria-label="Spectacle et sortie">
       <button id="bShow" class="btn btn--primary btn--wide" type="button">Lancer le spectacle</button>
+      <div id="sceneBar" class="scenebar" hidden>
+        <button id="sPrev" class="icon-btn" type="button" aria-label="Scène précédente" title="Scène précédente (Page précédente)"><svg aria-hidden="true"><use href="#i-left"/></svg></button>
+        <button id="sCur" class="scenebar__cur" type="button" title="Voir les scènes"><span id="sCurName" class="scenebar__name"></span><span id="sCurMeta" class="scenebar__meta"></span></button>
+        <button id="sNext" class="icon-btn" type="button" aria-label="Scène suivante" title="Scène suivante (Page suivante)"><svg aria-hidden="true"><use href="#i-right"/></svg></button>
+      </div>
       <div class="trio">
         <button id="bPause" class="btn" type="button" aria-pressed="false">Pause</button>
         <button id="bGrid" class="btn" type="button" aria-pressed="false">Mire</button>
@@ -255,8 +272,9 @@ kbd { display: inline-block; min-width: 1.6em; padding: 0 var(--space-2xs); bord
 
     <div class="tabs" role="tablist" aria-label="Réglages">
       <button id="tab-zones" type="button" role="tab" aria-selected="true" aria-controls="tp-zones">Zones</button>
+      <button id="tab-scenes" type="button" role="tab" aria-selected="false" aria-controls="tp-scenes" tabindex="-1">Scènes</button>
       <button id="tab-lutin" type="button" role="tab" aria-selected="false" aria-controls="tp-lutin" tabindex="-1">Lutin</button>
-      <button id="tab-keys" type="button" role="tab" aria-selected="false" aria-controls="tp-keys" tabindex="-1">Raccourcis</button>
+      <button id="tab-keys" type="button" role="tab" aria-selected="false" aria-controls="tp-keys" tabindex="-1">Aide</button>
     </div>
 
     <div id="tp-zones" class="tp" role="tabpanel" aria-labelledby="tab-zones">
@@ -288,7 +306,8 @@ kbd { display: inline-block; min-width: 1.6em; padding: 0 var(--space-2xs); bord
         <label class="field field--name"><span>Nom de la zone</span><input id="zName" type="text" autocomplete="off" spellcheck="false" maxlength="40"></label>
 
         <fieldset class="group">
-          <legend>Contenu</legend>
+          <legend id="lgContent">Contenu</legend>
+          <button id="zHide" class="btn btn--wide" type="button" aria-pressed="false" title="La zone garde sa place mais ne projette rien dans cette scène">Masquer dans cette scène</button>
           <label class="field"><span>Animation</span>
             <select id="cType"><option value="birds">Oiseaux</option><option value="fish">Poissons</option><option value="flowers">Fleurs</option><option value="butterflies">Papillons</option><option value="jelly">Méduses</option><option value="fireflies">Lucioles</option><option value="petals">Pluie de pétales</option><option value="tree">Sapin illuminé</option><option value="solar">Système solaire</option><option value="media">Média</option></select></label>
           <div id="mediaCtl" class="media">
@@ -306,7 +325,7 @@ kbd { display: inline-block; min-width: 1.6em; padding: 0 var(--space-2xs); bord
         </fieldset>
 
         <fieldset class="group">
-          <legend>Forme</legend>
+          <legend id="lgShape">Forme</legend>
           <label class="field"><span>Grille</span>
             <select id="cWarp"><option value="2">4 coins</option><option value="3">3 × 3 points</option><option value="4">4 × 4 points</option><option value="5">5 × 5 points</option><option value="6">6 × 6 points</option></select></label>
           <label class="field"><span>Image</span>
@@ -321,6 +340,27 @@ kbd { display: inline-block; min-width: 1.6em; padding: 0 var(--space-2xs); bord
         <div class="row row--split">
           <button id="bDup" class="btn" type="button">Dupliquer</button>
           <button id="bDel" class="btn btn--danger" type="button">Supprimer la zone</button>
+        </div>
+      </section>
+    </div>
+
+    <div id="tp-scenes" class="tp" role="tabpanel" aria-labelledby="tab-scenes" hidden>
+      <div class="list-head">
+        <h2 id="scenesTitle">Scènes<span id="sceneCount" class="count"></span></h2>
+        <button id="bAddScene" class="btn btn--s" type="button" title="Copie la scène en cours, que tu modifies ensuite"><svg aria-hidden="true"><use href="#i-plus"/></svg>Nouvelle scène</button>
+      </div>
+      <ol id="sceneList" class="zlist" aria-labelledby="scenesTitle"></ol>
+      <p class="note">Les zones et leur calage sont communs. Chaque scène garde son propre contenu : animation, couleurs, média, zones masquées.</p>
+      <section class="insp" aria-label="Scène en cours">
+        <label class="field field--name"><span>Nom de la scène</span><input id="sName" type="text" autocomplete="off" spellcheck="false" maxlength="40"></label>
+        <fieldset class="group">
+          <legend>Enchaînement</legend>
+          <label class="field"><span>Durée</span><select id="sDur"><option value="0">Manuelle</option><option value="10">10 s</option><option value="20">20 s</option><option value="30">30 s</option><option value="60">1 min</option><option value="120">2 min</option><option value="300">5 min</option></select></label>
+          <label class="field"><span>Fondu</span><select id="sFade"><option value="0">Coupé</option><option value="0.5">0,5 s</option><option value="1">1 s</option><option value="2">2 s</option><option value="4">4 s</option></select></label>
+          <p class="note">Avec une durée, la scène passe seule à la suivante pendant le spectacle. Le fondu vaut pour tous les changements de scène.</p>
+        </fieldset>
+        <div class="row row--split row--end">
+          <button id="bDelScene" class="btn btn--danger" type="button">Supprimer la scène</button>
         </div>
       </section>
     </div>
@@ -350,6 +390,8 @@ kbd { display: inline-block; min-width: 1.6em; padding: 0 var(--space-2xs); bord
         <dt><kbd>G</kbd></dt><dd>Mire de calage</dd>
         <dt><kbd>F</kbd></dt><dd>Plein écran</dd>
         <dt><kbd>L</kbd></dt><dd>Lutin</dd>
+        <dt><kbd>Page suiv.</kbd> ou <kbd>N</kbd></dt><dd>Scène suivante, aussi depuis la fenêtre projecteur ou une télécommande de présentation</dd>
+        <dt><kbd>Page préc.</kbd> ou <kbd>P</kbd></dt><dd>Scène précédente</dd>
         <dt><kbd>Flèches</kbd></dt><dd>Déplace d’un pixel le coin ou le point choisi, sinon toute la zone</dd>
         <dt><kbd>Maj</kbd> et flèches</dt><dd>Par pas de dix pixels</dd>
         <dt><kbd>Tab</kbd> sur la scène</dt><dd>Coin suivant</dd>
@@ -1343,7 +1385,7 @@ async function mediaPut(rec) {   // true si le fichier est mémorisé dans le na
 }
 async function mediaGC() {   // supprime les fichiers qu'aucune zone n'utilise plus
   try {
-    const used = new Set(zones.map(z => z.media));
+    const used = new Set(zones.flatMap(z => [z.media, ...Object.values(z.looks).map(l => l.media)]));
     for (const k of await idb("readonly", s => s.getAllKeys())) if (!used.has(k)) await idb("readwrite", s => s.delete(k));
   } catch (e) {}
 }
@@ -1390,6 +1432,7 @@ class Media {
     }
   }
   update() {}
+  idle() { const el = this.el; if (el && el.tagName === "VIDEO" && !this.stream && !el.paused) el.pause(); }   // zone masquée : la vidéo s'arrête
   draw(g, w, h) {
     const z = this.z;
     if (z.media !== this.src) this.load();
@@ -1466,7 +1509,7 @@ function fitStage() {
 fitStage();
 const KEY = "mapping-vivant-v1";
 // Propriétés d'une zone qui sont sauvegardées, exportées, dupliquées et envoyées à la sortie
-const ZKEYS = ["type", "pal", "dens", "speed", "size", "feather", "fit", "q", "warp", "media", "mname", "mfit", "sound", "name"];
+const ZKEYS = ["type", "pal", "dens", "speed", "size", "feather", "fit", "q", "warp", "media", "mname", "mfit", "sound", "name", "hidden", "looks"];
 const zoneData = z => Object.fromEntries(ZKEYS.map(k => [k, z[k]]));
 const isPt = p => Array.isArray(p) && p.length === 2 && p.every(Number.isFinite);
 const validWarp = w => !!w && Number.isInteger(w.nx) && Number.isInteger(w.ny) && w.nx >= 2 && w.nx <= 6 && w.ny >= 2 && w.ny <= 6 &&
@@ -1538,7 +1581,7 @@ const GL = (() => {
     // p : position écran, t : coordonnée dans l'image, gq : coordonnée dans la grille (sert aux bords doux)
     g.attachShader(pr, sh(g.VERTEX_SHADER, "attribute vec2 p;attribute vec2 t;attribute vec2 gq;uniform vec2 res;varying vec2 vt;varying vec2 vg;void main(){vt=t;vg=gq;vec2 c=p/res*2.0-1.0;gl_Position=vec4(c.x,-c.y,0.0,1.0);}"));
     // bords doux calculés le long du contour (courbe) de la zone, en fraction du plus petit côté
-    g.attachShader(pr, sh(g.FRAGMENT_SHADER, "precision mediump float;varying vec2 vt;varying vec2 vg;uniform sampler2D tex;uniform vec2 fs;uniform float fe;void main(){vec2 e=min(vg,1.0-vg)*fs;float a=fe>0.0?clamp(e.x/fe,0.0,1.0)*clamp(e.y/fe,0.0,1.0):1.0;gl_FragColor=texture2D(tex,vt)*a;}"));
+    g.attachShader(pr, sh(g.FRAGMENT_SHADER, "precision mediump float;varying vec2 vt;varying vec2 vg;uniform sampler2D tex;uniform vec2 fs;uniform float fe;uniform float ua;void main(){vec2 e=min(vg,1.0-vg)*fs;float a=fe>0.0?clamp(e.x/fe,0.0,1.0)*clamp(e.y/fe,0.0,1.0):1.0;gl_FragColor=texture2D(tex,vt)*a*ua;}"));
     g.linkProgram(pr);
     if (!g.getProgramParameter(pr, g.LINK_STATUS)) throw new Error(g.getProgramInfoLog(pr));
     g.useProgram(pr);
@@ -1549,21 +1592,30 @@ const GL = (() => {
     g.pixelStorei(g.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
     g.enable(g.BLEND); g.blendFunc(g.ONE, g.ONE_MINUS_SRC_ALPHA);
     return { g, n: idx.length, aP: g.getAttribLocation(pr, "p"), aT: g.getAttribLocation(pr, "t"), aG: g.getAttribLocation(pr, "gq"),
-      uRes: g.getUniformLocation(pr, "res"), uFs: g.getUniformLocation(pr, "fs"), uFe: g.getUniformLocation(pr, "fe") };
+      uRes: g.getUniformLocation(pr, "res"), uFs: g.getUniformLocation(pr, "fs"), uFe: g.getUniformLocation(pr, "fe"), uA: g.getUniformLocation(pr, "ua") };
   } catch (e) { console.warn("WebGL indisponible : déformation limitée aux 4 coins.", e); return null; }
 })();
 if (!GL) glc.remove();
 function compose() {
-  const { g, aP, aT, aG, uRes, uFs, uFe, n } = GL;
+  const { g, aP, aT, aG, uRes, uFs, uFe, uA, n } = GL;
+  const newTex = () => {
+    const t = g.createTexture(); g.bindTexture(g.TEXTURE_2D, t);
+    for (const [k, v] of [[g.TEXTURE_MIN_FILTER, g.LINEAR], [g.TEXTURE_MAG_FILTER, g.LINEAR], [g.TEXTURE_WRAP_S, g.CLAMP_TO_EDGE], [g.TEXTURE_WRAP_T, g.CLAMP_TO_EDGE]]) g.texParameteri(g.TEXTURE_2D, k, v);
+    return t;
+  };
+  const paint = (tex, cv, a) => {
+    g.uniform1f(uA, a); g.bindTexture(g.TEXTURE_2D, tex);
+    g.texImage2D(g.TEXTURE_2D, 0, g.RGBA, g.RGBA, g.UNSIGNED_BYTE, cv);
+    g.drawElements(g.TRIANGLES, n, g.UNSIGNED_SHORT, 0);
+  };
   g.viewport(0, 0, glc.width, glc.height);
   g.clearColor(0, 0, 0, 1); g.clear(g.COLOR_BUFFER_BIT);
   g.uniform2f(uRes, VW, VH);
   for (const z of zones) {
-    if (!z.tex) {
-      z.tex = g.createTexture(); g.bindTexture(g.TEXTURE_2D, z.tex);
-      for (const [k, v] of [[g.TEXTURE_MIN_FILTER, g.LINEAR], [g.TEXTURE_MAG_FILTER, g.LINEAR], [g.TEXTURE_WRAP_S, g.CLAMP_TO_EDGE], [g.TEXTURE_WRAP_T, g.CLAMP_TO_EDGE]]) g.texParameteri(g.TEXTURE_2D, k, v);
-      z.vbo = g.createBuffer(); z.meshDirty = true;
-    }
+    const a = grid ? 1 : z.alpha;
+    if (a <= 0 && (grid || !z.ghosts.length)) continue;   // zone masquée dans cette scène
+    if (!z.tex) z.tex = newTex();
+    if (!z.vbo) { z.vbo = g.createBuffer(); z.meshDirty = true; }
     g.bindBuffer(g.ARRAY_BUFFER, z.vbo);
     if (z.meshDirty) {   // maillage recalculé seulement quand la zone bouge
       // « Déformée » : l'image entière est étirée sur la grille.
@@ -1583,16 +1635,15 @@ function compose() {
     g.enableVertexAttribArray(aG); g.vertexAttribPointer(aG, 2, g.FLOAT, false, 24, 16);
     const m = Math.max(1, Math.min(z.sw, z.sh));
     g.uniform2f(uFs, z.sw / m, z.sh / m); g.uniform1f(uFe, grid ? 0 : z.feather);
-    g.bindTexture(g.TEXTURE_2D, z.tex);
-    g.texImage2D(g.TEXTURE_2D, 0, g.RGBA, g.RGBA, g.UNSIGNED_BYTE, z.cv);
-    g.drawElements(g.TRIANGLES, n, g.UNSIGNED_SHORT, 0);
+    if (!grid) for (const gh of z.ghosts) { if (!gh.tex) gh.tex = newTex(); paint(gh.tex, gh.cv, gh.a); }   // fondu : l'ancien contenu s'efface
+    if (a > 0) paint(z.tex, z.cv, a);
   }
 }
 
 /* ---------------- Zones ---------------- */
 const SVGNS = "http://www.w3.org/2000/svg";
 function makeZone(o) {
-  const z = Object.assign({ id: uid++, type: "birds", pal: "nature", dens: 1, speed: 1, size: 1, feather: .08, fit: "warp", name: "",
+  const z = Object.assign({ id: uid++, type: "birds", pal: "nature", dens: 1, speed: 1, size: 1, feather: .08, fit: "warp", name: "", hidden: false,
     media: null, mname: "", mfit: "cover", sound: false,
     q: [[.3, .3], [.7, .3], [.7, .7], [.3, .7]] }, o);
   z.q = z.q.map(p => p.slice());
@@ -1602,6 +1653,7 @@ function makeZone(o) {
   if (!["cover", "contain", "stretch"].includes(z.mfit)) z.mfit = "cover";
   if (typeof z.media !== "string") z.media = null;
   z.mname = String(z.mname || ""); z.sound = !!z.sound; z.name = String(z.name || "").slice(0, 40);
+  z.hidden = !!z.hidden; z.looks = sanitizeLooks(o.looks); z.alpha = z.hidden ? 0 : 1; z.ghosts = [];
   z.cv = document.createElement("canvas"); z.cv.className = "zone";
   if (!GL) stage.appendChild(z.cv);
   z.g = z.cv.getContext("2d");
@@ -1623,7 +1675,7 @@ function makeZone(o) {
   return z;
 }
 function removeZone(z) {
-  z.anim.dispose?.();
+  z.anim.dispose?.(); z.ghosts.slice().forEach(gh => dropGhost(z, gh));
   z.cv.remove(); z.handles.forEach(h => h.remove()); z.pts.forEach(p => p.el.remove());
   z.poly.remove(); z.mesh.remove(); z.label.remove();
   if (GL && z.tex) { GL.g.deleteTexture(z.tex); GL.g.deleteBuffer(z.vbo); }
@@ -1662,7 +1714,7 @@ function layout(z) {
   for (let k = 0; k < N; k++) border.push(warpPx(z, 1 - k / N, 1));
   for (let k = 0; k < N; k++) border.push(warpPx(z, 0, 1 - k / N));
   z.poly.setAttribute("points", border.map(fmt).join(" "));
-  z.poly.setAttribute("class", S ? "zpoly is-sel" : "zpoly");
+  z.poly.setAttribute("class", (S ? "zpoly is-sel" : "zpoly") + (z.hidden ? " is-hidden" : ""));
   // lignes intérieures de la grille (zone sélectionnée seulement)
   let path = "";
   if (S && (W.nx > 2 || W.ny > 2)) {
@@ -1686,7 +1738,7 @@ function layout(z) {
     p.el.classList.toggle("sel", S && !!selPt && selPt.i === p.i && selPt.j === p.j);
   }
   z.label.setAttribute("x", c[0]); z.label.setAttribute("y", c[1] + 40);
-  z.label.setAttribute("class", S ? "zlabel is-sel" : "zlabel"); z.label.textContent = zoneLabel(z);
+  z.label.setAttribute("class", S ? "zlabel is-sel" : "zlabel"); z.label.textContent = zoneLabel(z) + (z.hidden ? " (masquée)" : "");
 }
 function layoutAll() { zones.forEach(layout); }
 
@@ -1721,7 +1773,11 @@ const ctl = { type: $("cType"), pal: $("cPal"), dens: $("cDens"), speed: $("cSpe
 function select(z) {
   sel = z; selCorner = -1; selPt = null;
   $("zoneCtl").hidden = !z;
-  if (z) { for (const k in ctl) ctl[k].value = z[k]; $("cWarp").value = z.warp.nx; $("zName").value = z.name; }
+  if (z) {
+    for (const k in ctl) ctl[k].value = z[k];
+    $("cWarp").value = z.warp.nx; $("zName").value = z.name;
+    press($("zHide"), z.hidden); $("zHide").textContent = z.hidden ? "Masquée dans cette scène" : "Masquer dans cette scène";
+  }
   mediaUI(); syncOutputs(); renderZoneList();
   layoutAll();
 }
@@ -1806,7 +1862,7 @@ let resetArm = 0;
 $("bReset").onclick = () => {
   if (Date.now() - resetArm > 2500) { resetArm = Date.now(); $("bReset").textContent = "Confirmer la réinitialisation"; setTimeout(() => $("bReset").textContent = "Réinitialiser", 2500); return; }
   resetArm = 0;
-  [...zones].forEach(removeZone); defaults(); save(); select(zones[0] || null);
+  [...zones].forEach(removeZone); resetScenes(); defaults(); save(); saveScenes(); select(zones[0] || null);
   // perchoirs + réglages du lutin
   if (drawMode) $("bDraw").click();
   [...perches].forEach(removePerch);
@@ -1829,6 +1885,7 @@ function zoneMeta(z) {
   else if (z.name) parts.push(NAMES[z.type].toLowerCase());
   parts.push(z.warp.nx > 2 ? `grille ${z.warp.nx} × ${z.warp.ny}` : "4 coins");
   if (z.fit === "cut") parts.push("découpée");
+  if (z.hidden) parts.unshift("masquée dans cette scène");
   const s = parts.join(", ");
   return s[0].toUpperCase() + s.slice(1);
 }
@@ -1856,7 +1913,7 @@ function renderZoneList() {
   ol.replaceChildren(...zones.slice().reverse().map(z => {
     const i = zones.indexOf(z), label = zoneLabel(z);
     const li = document.createElement("li");
-    li.className = "zrow"; li.dataset.id = z.id;
+    li.className = z.hidden ? "zrow is-hidden" : "zrow"; li.dataset.id = z.id;
     if (z === sel) li.setAttribute("aria-current", "true");
     const pick = document.createElement("button");
     pick.type = "button"; pick.className = "zrow__pick";
@@ -1902,7 +1959,7 @@ function syncOutputs() {
 $("panel").addEventListener("input", e => { if (e.target.type === "range") syncOutputs(); });
 
 /* ---------------- Onglets (l'onglet ouvert est dans l'adresse) ---------------- */
-const TABS = ["zones", "lutin", "keys"];
+const TABS = ["zones", "scenes", "lutin", "keys"];
 function showTab(name, focus) {
   for (const t of TABS) {
     const on = t === name, tab = $("tab-" + t);
@@ -1967,6 +2024,7 @@ function exportConfig() {
   const data = {
     app: "mapping-vivant", version: 1, exported: new Date().toISOString(),
     zones: zones.map(zoneData),
+    scenes: scenesData(),
     elf: { on: elfCfg.on, edge: elfCfg.edge, size: elfCfg.size, energy: elfCfg.energy, perches: perches.map(p => ({ a: p.a, b: p.b })) }
   };
   const a = document.createElement("a");
@@ -1983,6 +2041,8 @@ function importConfig(data) {
   if (drawMode) $("bDraw").click();
   [...zones].forEach(removeZone);
   list.forEach(o => makeZone(o));
+  if (!applyScenesData(data.scenes)) resetScenes();
+  sceneClock = 0; saveScenes();
   [...perches].forEach(removePerch);
   const e = data.elf || {};
   for (const k of Object.keys(elfCfg)) delete elfCfg[k];
@@ -2031,7 +2091,13 @@ stage.addEventListener("pointerdown", () => { if (ROLE === "control" && !documen
 addEventListener("keydown", e => {
   if (e.target.tagName === "SELECT" || e.target.tagName === "INPUT" && e.key !== "Escape") return;
   const k = e.key.toLowerCase();
-  if (ROLE === "output") { if (k === "f") toggleFull(); return; }
+  const step = k === "pagedown" || k === "n" ? 1 : k === "pageup" || k === "p" ? -1 : 0;
+  if (ROLE === "output") {   // la télécommande peut viser la fenêtre projecteur : on transmet au contrôle
+    if (k === "f") toggleFull();
+    else if (step) { e.preventDefault(); send({ type: "remote", step, id: Date.now() + Math.random() }); }
+    return;
+  }
+  if (step) { e.preventDefault(); stepScene(step); return; }
   if (e.target.closest?.("#panel") && (k === " " || k === "enter" || k === "tab" || k.startsWith("arrow"))) return;
   if (k === "escape" && document.body.classList.contains("show")) setShow(false);
   else if (k === "e") toggleShow();
@@ -2048,6 +2114,192 @@ addEventListener("keydown", e => {
   } else if (k === "tab" && sel) { e.preventDefault(); selCorner = (selCorner + 1) % 4; selPt = null; layoutAll(); }
 });
 
+/* ---------------- Scènes ----------------
+   Les zones et leur calage (coins, grille, mode d'image, bords doux, nom) sont communs à toutes les scènes.
+   Chaque zone garde, scène par scène, son contenu (z.looks[idScène]) : animation, couleurs, réglages,
+   média, et si elle est masquée. Les champs de la zone sont le contenu de la scène en cours. */
+const SCKEY = "mapping-vivant-scenes";
+const DURS = [0, 10, 20, 30, 60, 120, 300], FADES = [0, 0.5, 1, 2, 4];
+let scenes = [{ id: "s1", name: "Scène 1", dur: 0 }], curScene = "s1", sceneFade = 1, sceneClock = 0, sceneLeft = -1, outScene = null, lastRemote = null;
+const sceneIdx = () => Math.max(0, scenes.findIndex(s => s.id === curScene));
+const curSc = () => scenes[sceneIdx()];
+const scenesData = () => ({ list: scenes.map(s => ({ ...s })), cur: curScene, fade: sceneFade });
+function applyScenesData(d) {   // false si les données ne sont pas utilisables
+  if (!d || !Array.isArray(d.list)) return false;
+  const seen = new Set(), list = [];
+  for (const s of d.list) {
+    if (!s || typeof s.id !== "string" || !s.id || seen.has(s.id)) continue;
+    seen.add(s.id);
+    list.push({ id: s.id.slice(0, 40), name: String(s.name || "Scène").slice(0, 40), dur: DURS.includes(s.dur) ? s.dur : 0 });
+  }
+  if (!list.length) return false;
+  scenes = list; curScene = list.some(s => s.id === d.cur) ? d.cur : list[0].id;
+  sceneFade = FADES.includes(d.fade) ? d.fade : 1;
+  return true;
+}
+function resetScenes() { scenes = [{ id: "s1", name: "Scène 1", dur: 0 }]; curScene = "s1"; sceneFade = 1; sceneClock = 0; }
+function loadScenes() { try { applyScenesData(JSON.parse(localStorage.getItem(SCKEY) || "null")); } catch (e) {} }
+function saveScenes() {
+  if (ROLE === "output") return;
+  try { localStorage.setItem(SCKEY, JSON.stringify(scenesData())); } catch (e) {}
+  renderScenes();
+}
+
+/* --- contenu d'une zone et fondu enchaîné --- */
+const LOOK_KEYS = ["type", "pal", "dens", "speed", "size", "media", "mname", "mfit", "sound", "hidden"];
+const lookOf = z => Object.fromEntries(LOOK_KEYS.map(k => [k, z[k]]));
+function sanitizeLooks(L) {
+  const out = {};
+  if (L && typeof L === "object") for (const [id, v] of Object.entries(L))
+    if (v && typeof v === "object" && ANIMS[v.type]) out[id] = Object.fromEntries(LOOK_KEYS.filter(k => k in v).map(k => [k, v[k]]));
+  return out;
+}
+function newZoneCanvas(z) {
+  z.cv = document.createElement("canvas"); z.cv.className = "zone";
+  z.cv.width = Math.round(z.w * DPR); z.cv.height = Math.round(z.h * DPR);
+  z.cv.style.width = z.w + "px"; z.cv.style.height = z.h + "px";
+  if (!GL) stage.appendChild(z.cv);
+  z.g = z.cv.getContext("2d"); z.tex = null;
+}
+function dropGhost(z, gh) {
+  gh.anim.dispose?.(); gh.cv.remove();
+  if (GL && gh.tex) GL.g.deleteTexture(gh.tex);
+  z.ghosts.splice(z.ghosts.indexOf(gh), 1);
+}
+// Applique un contenu à une zone. fade > 0 : l'ancienne animation continue en s'effaçant pendant que la nouvelle apparaît.
+function applyLook(z, look, fade) {
+  const L = { ...lookOf(z), ...look };
+  const swapType = L.type !== z.type || L.media !== z.media, swapPal = L.pal !== z.pal, wasHidden = z.hidden;
+  if (fade > 0 && (swapType || swapPal) && z.alpha > 0) {
+    const anim = z.anim; anim.z = lookOf(z);   // l'animation sortante garde ses propres réglages
+    z.ghosts.push({ cv: z.cv, g: z.g, anim, tex: z.tex, a: z.alpha, w: z.w, h: z.h, t: z.t });
+    newZoneCanvas(z); z.alpha = 0;
+    Object.assign(z, L);
+    z.anim = new ANIMS[z.type](z); z.t = 0;
+    if (!GL) layout(z);
+  } else if (swapType) {
+    z.anim.dispose?.(); Object.assign(z, L);
+    z.anim = new ANIMS[z.type](z); z.t = 0;
+  } else {
+    if (swapPal) { z.pal = L.pal; z.anim.recolor?.(); }
+    if (L.size !== z.size) z.anim.rescale?.(L.size / z.size);
+    Object.assign(z, L);
+  }
+  z.hidden = !!L.hidden;
+  // sans fondu, l'opacité ne bouge que si quelque chose change vraiment
+  // (un état reçu deux fois par la sortie ne doit pas couper un fondu en cours)
+  if (!(fade > 0) && (swapType || swapPal || wasHidden !== z.hidden)) z.alpha = z.hidden ? 0 : 1;
+}
+
+/* --- changer de scène --- */
+function goScene(id, fade = sceneFade) {
+  if (id === curScene || !scenes.some(s => s.id === id)) return;
+  for (const z of zones) { z.looks[curScene] = lookOf(z); applyLook(z, z.looks[id] || lookOf(z), fade); }
+  curScene = id; sceneClock = 0; sceneLeft = -1;
+  if (sel) { const c = selCorner, p = selPt; select(sel); selCorner = c; selPt = p; }
+  layoutAll(); save(); saveScenes();
+}
+function stepScene(d) { if (scenes.length > 1) goScene(scenes[(sceneIdx() + d + scenes.length) % scenes.length].id); }
+function addScene() {
+  const id = "s" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+  let n = scenes.length + 1;
+  while (scenes.some(s => s.name === `Scène ${n}`)) n++;
+  scenes.splice(sceneIdx() + 1, 0, { id, name: `Scène ${n}`, dur: 0 });
+  goScene(id, 0);   // la nouvelle scène part du contenu de la scène en cours
+  showTab("scenes"); $("sName").focus(); $("sName").select();
+}
+let delArm = 0;
+function deleteScene() {
+  if (scenes.length < 2) return;
+  if (Date.now() - delArm > 2500) {
+    delArm = Date.now(); $("bDelScene").textContent = "Confirmer la suppression";
+    setTimeout(() => { $("bDelScene").textContent = "Supprimer la scène"; }, 2500);
+    return;
+  }
+  delArm = 0; $("bDelScene").textContent = "Supprimer la scène";
+  const old = curScene, i = sceneIdx();
+  goScene(scenes[i ? i - 1 : 1].id, 0);
+  scenes = scenes.filter(s => s.id !== old);
+  zones.forEach(z => delete z.looks[old]);
+  save(); saveScenes();
+}
+function moveScene(s, d) {
+  const i = scenes.indexOf(s), j = i + d;
+  if (j < 0 || j >= scenes.length) return;
+  scenes.splice(i, 1); scenes.splice(j, 0, s);
+  saveScenes();
+  const li = $("sceneList").querySelector(`[data-id="${s.id}"]`), b = li && li.children[d < 0 ? 1 : 2];
+  (b && !b.disabled ? b : li && li.firstChild)?.focus();
+}
+// Enchaînement automatique : seulement pendant le spectacle, jamais en pause
+function sceneTick(dt) {
+  const s = curSc(), showing = linked ? outShow : document.body.classList.contains("show");
+  if (!s.dur || !showing || paused || scenes.length < 2) { if (sceneLeft !== -1) { sceneLeft = -1; renderSceneBar(); } return; }
+  sceneClock += dt;
+  if (sceneClock >= s.dur) { stepScene(1); return; }
+  const left = Math.ceil(s.dur - sceneClock);
+  if (left !== sceneLeft) { sceneLeft = left; renderSceneBar(); }
+}
+
+/* --- interface --- */
+const durLabel = d => !d ? "manuelle" : d < 60 ? `auto, ${d} s` : `auto, ${d / 60} min`;
+function renderSceneBar() {
+  if (ROLE === "output") return;
+  const s = curSc(), many = scenes.length > 1;
+  $("sceneBar").hidden = !many;
+  if (!many) return;
+  $("sCurName").textContent = s.name;
+  $("sCurMeta").textContent = `${sceneIdx() + 1} sur ${scenes.length}, ` +
+    (s.dur && sceneLeft >= 0 ? `suivante dans ${sceneLeft} s` : durLabel(s.dur));
+}
+function renderScenes() {
+  if (ROLE === "output") return;
+  const ol = $("sceneList");
+  ol.replaceChildren(...scenes.map((s, i) => {
+    const li = document.createElement("li");
+    li.className = "zrow zrow--plain"; li.dataset.id = s.id;
+    if (s.id === curScene) li.setAttribute("aria-current", "true");
+    const pick = document.createElement("button");
+    pick.type = "button"; pick.className = "zrow__pick";
+    const name = document.createElement("span"); name.className = "zrow__name"; name.textContent = `${i + 1}. ${s.name}`;
+    const meta = document.createElement("span"); meta.className = "zrow__meta";
+    meta.textContent = durLabel(s.dur)[0].toUpperCase() + durLabel(s.dur).slice(1);
+    pick.append(name, meta);
+    pick.onclick = () => { goScene(s.id); $("sceneList").querySelector(`[data-id="${s.id}"] .zrow__pick`)?.focus(); };
+    li.append(pick,
+      iconBtn("i-up", `Avancer ${s.name} dans l’ordre`, i === 0, () => moveScene(s, -1)),
+      iconBtn("i-down", `Reculer ${s.name} dans l’ordre`, i === scenes.length - 1, () => moveScene(s, 1)));
+    return li;
+  }));
+  const s = curSc();
+  $("sceneCount").textContent = String(scenes.length);
+  if (document.activeElement !== $("sName")) $("sName").value = s.name;
+  $("sDur").value = String(s.dur);
+  $("sFade").value = String(sceneFade);
+  $("bDelScene").disabled = scenes.length < 2;
+  $("lgContent").textContent = scenes.length > 1 ? `Contenu dans « ${s.name} »` : "Contenu";
+  $("lgShape").textContent = scenes.length > 1 ? "Forme, commune à toutes les scènes" : "Forme";
+  renderSceneBar();
+}
+if (ROLE === "control") {
+  $("bAddScene").onclick = addScene;
+  $("bDelScene").onclick = deleteScene;
+  $("sPrev").onclick = () => stepScene(-1);
+  $("sNext").onclick = () => stepScene(1);
+  $("sCur").onclick = () => showTab("scenes", true);
+  $("sName").addEventListener("input", () => { curSc().name = $("sName").value.trim().slice(0, 40) || "Scène"; saveScenes(); });
+  $("sName").addEventListener("blur", () => { $("sName").value = curSc().name; });
+  $("sDur").onchange = () => { curSc().dur = +$("sDur").value; sceneClock = 0; sceneLeft = -1; saveScenes(); };
+  $("sFade").onchange = () => { sceneFade = +$("sFade").value; saveScenes(); };
+  $("zHide").onclick = () => {
+    if (!sel) return;
+    sel.hidden = !sel.hidden; sel.alpha = sel.hidden ? 0 : 1;
+    press($("zHide"), sel.hidden);
+    $("zHide").textContent = sel.hidden ? "Masquée dans cette scène" : "Masquer dans cette scène";
+    layout(sel); save();
+  };
+}
+
 /* ---------------- Sauvegarde ---------------- */
 function save() {
   if (ROLE === "output") return;   // la sortie ne fait que suivre le contrôle
@@ -2063,7 +2315,7 @@ function defaults() {
   makeZone({ type: "fish",    q: [[.06, .52], [.46, .54], [.44, .94], [.05, .92]] });
   makeZone({ type: "flowers", q: [[.52, .5],  [.96, .48], [.95, .94], [.53, .95]] });
 }
-if (ROLE === "control") { if (!load()) defaults(); select(zones[0] || null); mediaGC(); }
+if (ROLE === "control") { loadScenes(); if (!load()) defaults(); select(zones[0] || null); renderScenes(); mediaGC(); }
 
 /* ---------------- Lutin de Noël ---------------- */
 const fx = document.getElementById("fx"), fg = fx.getContext("2d");
@@ -2147,11 +2399,11 @@ function endPerch() {
 }
 addEventListener("pointerup", endPerch);
 addEventListener("pointercancel", endPerch);
-function plats() {
-  const m = elfCfg.edge;
-  if (m === "perches") return perches.length ? perches : zones;
-  if (m === "mixed") return zones.concat(perches);
-  return zones;
+function plats() {   // le lutin ne se pose pas sur une zone masquée
+  const m = elfCfg.edge, Z = zones.filter(z => !z.hidden);
+  if (m === "perches") return perches.length ? perches : Z;
+  if (m === "mixed") return Z.concat(perches);
+  return Z;
 }
 // Point du bord où se tient le lutin. Sur une zone, le bord suit la grille de déformation (il peut être courbe).
 function edgePt(z, u) {
@@ -2409,6 +2661,7 @@ function receive(m, src) {
       if (!was || Math.abs(asp - outAspect) > 1e-3) { outAspect = asp; document.body.classList.add("linked"); relayout(); linkUI(); }
       if (!was || !m.beat) lastSent = "";   // force l'envoi de l'état complet
     } else if (m.type === "bye") unlink();
+    else if (m.type === "remote" && (m.step === 1 || m.step === -1) && m.id !== lastRemote) { lastRemote = m.id; stepScene(m.step); }   // reçu deux fois (deux canaux) : une seule fois
     else if (m.type === "needMedia" && typeof m.id === "string")
       mediaGet(m.id).then(r => r && send({ type: "media", id: r.id, name: r.name, mime: r.type, blob: r.blob }));
   } else if (m.type === "state") applyState(m);
@@ -2428,7 +2681,8 @@ function snapshot() {
     sel: sel ? sel.id : null, selCorner, selPt,
     perches: perches.map(p => ({ a: p.a, b: p.b })), selPerch: perches.indexOf(selPerch),
     elf: { on: elfCfg.on, edge: elfCfg.edge, size: elfCfg.size, energy: elfCfg.energy },
-    grid, paused, show: outShow
+    grid, paused, show: outShow,
+    scene: curScene, fade: sceneFade
   };
 }
 function syncOut() {   // appelé à chaque image : n'envoie que si quelque chose a changé
@@ -2486,17 +2740,15 @@ if (ROLE === "control") {
 function hello(beat) { send({ type: "hello", w: VW, h: VH, beat: !!beat }); }
 function applyState(m) {
   const byId = new Map(zones.map(z => [z.id, z])), keep = new Set();
+  // changement de scène : même fondu que dans la fenêtre de contrôle
+  const fade = outScene !== null && m.scene !== outScene && FADES.includes(m.fade) ? m.fade : 0;
+  outScene = m.scene; sceneFade = FADES.includes(m.fade) ? m.fade : 1;
   for (const o of m.zones) {
     let z = byId.get(o.id);
     if (!z) { z = makeZone(o); uid = Math.max(uid, o.id + 1); }
     else {
-      if (z.type !== o.type) { z.pal = o.pal; z.size = o.size; setType(z, o.type); }
-      else {
-        if (z.pal !== o.pal) { z.pal = o.pal; z.anim.recolor?.(); }
-        if (z.size !== o.size) { z.anim.rescale?.(o.size / z.size); z.size = o.size; }
-      }
-      z.dens = o.dens; z.speed = o.speed; z.feather = o.feather; z.fit = o.fit || "warp"; z.name = o.name || ""; z.q = o.q.map(p => p.slice());
-      z.media = o.media ?? null; z.mname = o.mname || ""; z.mfit = o.mfit || "cover"; z.sound = !!o.sound;
+      applyLook(z, { ...Object.fromEntries(LOOK_KEYS.map(k => [k, o[k]])), media: o.media ?? null, mname: o.mname || "", mfit: o.mfit || "cover", sound: !!o.sound, hidden: !!o.hidden }, fade);
+      z.feather = o.feather; z.fit = o.fit || "warp"; z.name = o.name || ""; z.q = o.q.map(p => p.slice());
       const W = o.warp || flatWarp(2, 2), rebuild = W.nx !== z.warp.nx || W.ny !== z.warp.ny;
       z.warp = cloneWarp(W);
       if (rebuild) buildPtHandles(z);
@@ -2556,18 +2808,33 @@ function feather(g, w, h, f) {
 }
 let last = performance.now();
 function frame(now) {
-  const dt = Math.min(.05, (now - last) / 1000); last = now;
+  // dt plafonné pour les animations ; real = temps réel (fondus, minuterie des scènes), même si la machine rame
+  const real = Math.min(1, (now - last) / 1000), dt = Math.min(.05, real); last = now;
   const still = ROLE === "control" && linked && !preview;   // aperçu coupé : seuls les contours restent
+  const rate = sceneFade > 0 ? real / sceneFade : 1;
   for (const z of zones) {
+    // fondus : la zone va vers 1 (0 si masquée), les animations sortantes s'effacent
+    const target = z.hidden ? 0 : 1;
+    z.alpha = z.alpha < target ? Math.min(target, z.alpha + rate) : Math.max(target, z.alpha - rate);
+    for (const gh of z.ghosts.slice()) { gh.a -= rate; if (gh.a <= 0) dropGhost(z, gh); }
     const g = z.g, w = z.w, h = z.h;
     g.setTransform(DPR, 0, 0, DPR, 0, 0);
     g.clearRect(0, 0, w, h);
-    if (grid) { drawGrid(g, w, h, z, z.t); continue; }
+    if (grid) { if (!GL) z.cv.style.opacity = 1; drawGrid(g, w, h, z, z.t); continue; }
     if (still) continue;
+    for (const gh of z.ghosts) {
+      gh.g.setTransform(DPR, 0, 0, DPR, 0, 0); gh.g.clearRect(0, 0, gh.w, gh.h);
+      if (!paused) { gh.t += dt; gh.anim.update(dt, gh.w, gh.h, gh.t); }
+      gh.anim.draw(gh.g, gh.w, gh.h, gh.t);
+      if (!GL) { feather(gh.g, gh.w, gh.h, z.feather); gh.cv.style.opacity = gh.a; }
+    }
+    if (!GL) z.cv.style.opacity = z.alpha;
+    if (z.alpha <= 0) { z.anim.idle?.(); continue; }   // masquée : rien à calculer
     if (!paused) { z.t += dt; z.anim.update(dt, w, h, z.t); }
     z.anim.draw(g, w, h, z.t);
     if (!GL) feather(g, w, h, z.feather);   // avec WebGL, les bords doux sont faits dans le shader
   }
+  if (ROLE === "control") sceneTick(real);
   fg.setTransform(DPR, 0, 0, DPR, 0, 0);
   fg.clearRect(0, 0, VW, VH);
   if (elfCfg.on && plats().length && !still) {
