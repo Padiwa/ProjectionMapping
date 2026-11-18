@@ -8,7 +8,7 @@
 <style>
 /* Hallmark · shape: app screen · genre: modern-minimal · theme: brand · redesign: full
  * paper: oklch(17% 0.008 85) · accent: oklch(87% 0.155 85) · display: system-ui · body: system-ui
- * nav: a docked inspector, left column, kept from the old floating panel · signature: the zone list, front to back, beside the stage · states: empty, selected, linked, collapsed, show
+ * nav: a four-pane shell (bar; scenes and zones; source and output; properties), the output window keeps no chrome · signature: the zone list, front to back, beside the stage · states: empty, selected, linked, full-screen calibration, show
  * axes: dark/grotesk-sans/chromatic-yellow · posture: restrained · surface: absolute (the stage only) · contrast: pass · v2.0.0 */
 /* Hallmark · pre-emit critique: P4 H4 E4 S4 R4 V3 · weakest: V, an inspector beside a canvas is the category's own shape; kept it because the user asked for a console, and made the zone list (draw order, front first) the one object the tool is known by */
 /* Hallmark · waive 7b · surface: absolute on --color-stage alone, the panel paper is tinted · the stage is projected light, so any tint on it lights the wall */
@@ -52,7 +52,7 @@
   --font-display: var(--font-body);
   --font-mono: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
   --radius-card: 6px; --radius-input: 4px;
-  --side-w: 21rem;
+  --left-w: 17rem; --right-w: 21rem;
 }
 
 *, *::before, *::after { box-sizing: border-box; }
@@ -75,8 +75,10 @@ svg { display: block; }
 #overlay { position: fixed; left: 0; top: 0; width: 100%; height: 100%; pointer-events: none; }
 #overlay svg { position: absolute; inset: 0; width: 100%; height: 100%; }
 /* Contrôle relié à une sortie : la scène prend le format du projecteur, à droite du panneau */
-body.linked { background: var(--color-paper-2); }
-body.linked #stage { background: var(--color-stage); outline: 1px solid var(--color-rule); }
+/* fenêtre de contrôle : la scène est un aperçu au format de l’écran final, au milieu des panneaux */
+body:not(.output):not(.show):not(.cal) { background: var(--color-paper-2); }
+#stage { background: var(--color-stage); }
+body:not(.output):not(.show):not(.cal) #stage { outline: 1px solid var(--color-rule); }
 /* Fenêtre de sortie : la scène seule */
 body.output #panel { display: none; }
 body.output .handle { pointer-events: none; }
@@ -103,26 +105,60 @@ body.show { cursor: none; }
 .pline { stroke: color-mix(in oklab, var(--color-perch) 75%, transparent); stroke-width: 4; stroke-linecap: round; stroke-dasharray: 10 7; }
 .pline.is-sel { stroke: var(--color-perch); stroke-dasharray: none; }
 
-/* ---------- Panneau ---------- */
-#panel { position: fixed; inset: 0 auto 0 0; z-index: var(--z-sticky); width: var(--side-w); display: flex; flex-direction: column; background: var(--color-paper); color: var(--color-ink); border-right: 1px solid var(--color-rule); }
-#panel.min { bottom: auto; border-bottom: 1px solid var(--color-rule); border-bottom-right-radius: var(--radius-card); }
-#panel.min .p-body { display: none; }
-.p-head { display: flex; align-items: center; gap: var(--space-xs); padding: var(--space-sm) var(--space-sm) var(--space-sm) var(--space-md); border-bottom: 1px solid var(--color-rule); }
-#panel.min .p-head { border-bottom: 0; }
-.wordmark { margin-right: auto; font-size: var(--text-md); font-weight: 700; letter-spacing: -0.01em; line-height: 1.2; }
-.p-body { flex: 1; min-height: 0; display: flex; flex-direction: column; }
-.console { display: grid; gap: var(--space-xs); padding: var(--space-md); border-bottom: 1px solid var(--color-rule); }
-.trio { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-2xs); }
-.trio .btn { padding: 0 var(--space-xs); }
+/* ---------- Interface en panneaux ----------
+   barre en haut ; à gauche scènes et zones ; au centre la source et la sortie (la scène s'affiche dans la sortie) ;
+   à droite les propriétés. La fenêtre de sortie projecteur n'a aucun panneau. */
+.shell { position: fixed; inset: 0; z-index: var(--z-sticky); display: grid; grid-template-columns: var(--left-w) minmax(0, 1fr) minmax(0, 1.5fr) var(--right-w); grid-template-rows: auto minmax(0, 1fr); grid-template-areas: "bar bar bar bar" "left src out right"; color: var(--color-ink); pointer-events: none; }
+.shell > * { pointer-events: auto; }
+.shell.no-src { grid-template-columns: var(--left-w) 0 minmax(0, 1fr) var(--right-w); }
+.shell.no-src .pane--src { display: none; }
+.bar { grid-area: bar; display: flex; align-items: center; gap: var(--space-xs); min-height: 56px; padding: var(--space-xs) var(--space-md); border-bottom: 1px solid var(--color-rule); background: var(--color-paper); }
+.wordmark { margin-right: var(--space-xs); font-size: var(--text-md); font-weight: 700; letter-spacing: -0.01em; line-height: 1.2; white-space: nowrap; }
+.bar__mid { flex: 1; display: flex; justify-content: center; min-width: 0; }
+.bar__mid .scenebar { width: min(100%, 22rem); }
+.bar__tools { display: flex; align-items: center; gap: var(--space-2xs); }
+.side { display: flex; flex-direction: column; min-height: 0; background: var(--color-paper); }
+.side--left { grid-area: left; border-right: 1px solid var(--color-rule); }
+.side--right { grid-area: right; border-left: 1px solid var(--color-rule); }
+.sect { display: flex; flex-direction: column; min-height: 0; padding: var(--space-xs) var(--space-sm) 0; }
+.sect--grow { flex: 1; }
+.sect__head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-xs); min-height: 44px; }
+.sect__head h2 { font-size: var(--text-sm); font-weight: 650; line-height: 1.2; }
+.sect__head--props { justify-content: flex-start; padding: 0 var(--space-md); border-bottom: 1px solid var(--color-rule); }
+.zlist--scenes { max-height: 12.5rem; }
+.zlist--grow { flex: 1; max-height: none; min-height: 0; }
+.siderow { display: grid; gap: var(--space-3xs); min-height: 56px; padding: var(--space-xs) var(--space-md); border: 0; border-top: 1px solid var(--color-rule); background: none; color: var(--color-ink); text-align: left; cursor: pointer; transition: background-color var(--dur-micro) var(--ease-out); }
+.siderow:hover { background: var(--color-paper-2); }
+.siderow[aria-current="true"] { background: color-mix(in oklab, var(--color-accent) 11%, var(--color-paper)); }
+.siderow[aria-current="true"] .siderow__name { color: var(--color-accent); }
+.siderow:focus-visible { outline-offset: -2px; }
+.siderow__name { font-weight: 500; }
+.siderow__meta { color: var(--color-muted); font-size: var(--text-xs); }
+.pane { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.pane--src { grid-area: src; border-right: 1px solid var(--color-rule); background: var(--color-paper); }
+.pane--out { grid-area: out; pointer-events: none; }
+.pane--out .pane__head { pointer-events: auto; }
+.pane__head { display: flex; align-items: center; gap: var(--space-xs); min-height: 44px; padding: 0 var(--space-sm); border-bottom: 1px solid var(--color-rule); background: var(--color-paper); }
+.pane__head h2 { flex-shrink: 0; font-size: var(--text-sm); font-weight: 650; white-space: nowrap; }
+.pane__meta { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--color-muted); font-size: var(--text-xs); }
+.pane__tools { display: flex; flex-shrink: 0; gap: var(--space-2xs); margin-left: auto; }
+.pane__body { position: relative; flex: 1; min-height: 0; }
+.pane__body--src { margin: var(--space-sm); }
+#srcView { position: absolute; inset: 0; width: 100%; height: 100%; background: var(--color-stage); }
+.side--right .tp { padding-top: var(--space-sm); }
+.insp--top { margin-top: 0; }
+.cal-exit { position: fixed; top: var(--space-sm); left: var(--space-sm); z-index: var(--z-sticky-nav); }
+body.cal #panel { display: none; }
+body.show .cal-exit { display: none; }
+.status { min-height: 1lh; color: var(--color-muted); font-size: var(--text-xs); line-height: 1.4; }
+.scenebar { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: var(--space-2xs); padding: var(--space-3xs); border: 1px solid var(--color-rule); border-radius: var(--radius-input); }
+.scenebar__cur { display: grid; gap: var(--space-3xs); min-width: 0; min-height: 36px; padding: var(--space-3xs) var(--space-xs); border: 0; border-radius: var(--radius-input); background: none; color: var(--color-ink); text-align: left; cursor: pointer; transition: background-color var(--dur-micro) var(--ease-out); }
+.scenebar__cur:hover { background: var(--color-paper-2); }
+.scenebar__name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 650; line-height: 1.2; }
+.scenebar__meta { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--color-muted); font-size: var(--text-xs); font-variant-numeric: tabular-nums; line-height: 1.2; }
 .duo { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2xs); }
 .duo:has(> [hidden]) > :not([hidden]) { grid-column: 1 / -1; }
 .stack { display: grid; gap: var(--space-2xs); margin-top: var(--space-xs); }
-.scenebar { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: var(--space-2xs); padding: var(--space-2xs); border: 1px solid var(--color-rule); border-radius: var(--radius-input); }
-.scenebar__cur { display: grid; gap: var(--space-3xs); min-width: 0; min-height: 40px; padding: var(--space-2xs) var(--space-xs); border: 0; border-radius: var(--radius-input); background: none; color: var(--color-ink); text-align: left; cursor: pointer; transition: background-color var(--dur-micro) var(--ease-out); }
-.scenebar__cur:hover { background: var(--color-paper-2); }
-.scenebar__name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 650; }
-.scenebar__meta { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--color-muted); font-size: var(--text-xs); font-variant-numeric: tabular-nums; }
-.status { min-height: 1lh; color: var(--color-muted); font-size: var(--text-xs); line-height: 1.4; }
 
 /* Boutons : huit états */
 .btn { position: relative; display: inline-flex; align-items: center; justify-content: center; gap: var(--space-xs); min-height: 36px; padding: 0 var(--space-sm); border: 1px solid var(--color-rule); border-radius: var(--radius-input); background: var(--color-paper-2); color: var(--color-ink); font: 500 var(--text-sm)/1 var(--font-body); white-space: nowrap; cursor: pointer; transition: background-color var(--dur-micro) var(--ease-out), border-color var(--dur-micro) var(--ease-out), transform var(--dur-micro) var(--ease-out); }
@@ -144,12 +180,6 @@ body.show { cursor: none; }
 .icon-btn:active { transform: translateY(1px); }
 .icon-btn:disabled { opacity: 0.55; cursor: not-allowed; transform: none; }
 
-/* Onglets */
-.tabs { display: flex; gap: var(--space-2xs); padding: 0 var(--space-sm); border-bottom: 1px solid var(--color-rule); }
-.tabs [role="tab"] { min-height: 40px; margin-bottom: -1px; padding: 0 var(--space-xs); border: 0; border-bottom: 2px solid transparent; background: none; color: var(--color-muted); font-weight: 500; white-space: nowrap; cursor: pointer; transition: color var(--dur-micro) var(--ease-out); }
-.tabs [role="tab"]:hover { color: var(--color-ink-2); }
-.tabs [role="tab"][aria-selected="true"] { color: var(--color-ink); border-bottom-color: var(--color-accent); }
-.tabs [role="tab"]:focus-visible { outline-offset: -2px; }
 .tp { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: var(--space-md); scrollbar-color: var(--color-rule) transparent;
   /* il reste des réglages plus bas : une ombre au pied, couverte quand on arrive en bas */
   background: linear-gradient(transparent, var(--color-paper) 70%) center bottom / 100% 48px no-repeat local,
@@ -207,6 +237,9 @@ body.show { cursor: none; }
 .shparams { display: grid; gap: var(--space-2xs); }
 .field input[type="color"], .colrow input[type="color"] { width: 100%; height: 36px; padding: var(--space-3xs); border: 1px solid var(--color-muted); border-radius: var(--radius-input); background: var(--color-paper-2); cursor: pointer; }
 #shStatus.is-err { color: var(--color-error); }
+.dlg--help { width: min(40rem, calc(100% - var(--space-xl))); }
+.dlg__help { display: grid; gap: var(--space-xs); padding: var(--space-md); }
+.dlg__help h2 { font-size: var(--text-md); font-weight: 650; }
 .dlg { width: min(56rem, calc(100% - var(--space-xl))); max-height: min(92dvh, 52rem); padding: 0; border: 1px solid var(--color-rule); border-radius: var(--radius-card); background: var(--color-paper); color: var(--color-ink); }
 .dlg::backdrop { background: color-mix(in oklab, var(--color-stage) 70%, transparent); }
 .dlg__body { display: grid; grid-template-rows: auto minmax(0, 1fr) auto auto; gap: var(--space-sm); height: min(88dvh, 50rem); padding: var(--space-md); }
@@ -221,7 +254,7 @@ body.show { cursor: none; }
 .media .note { margin-top: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* Lutin et raccourcis */
-.tp h3 { margin: var(--space-lg) 0 var(--space-2xs); font-size: var(--text-sm); font-weight: 650; }
+.tp h3, .dlg__help h3 { margin: var(--space-lg) 0 var(--space-2xs); font-size: var(--text-sm); font-weight: 650; }
 .keys { display: grid; grid-template-columns: 8.5rem minmax(0, 1fr); gap: var(--space-xs) var(--space-md); margin: var(--space-xs) 0 0; }
 .keys dt { color: var(--color-ink); white-space: nowrap; }
 .keys dd { margin: 0; color: var(--color-ink-2); }
@@ -237,8 +270,18 @@ kbd { display: inline-block; min-width: 1.6em; padding: 0 var(--space-2xs); bord
 
 #toast { position: fixed; bottom: var(--space-lg); left: 50%; z-index: var(--z-toast); max-width: min(32rem, calc(100% - var(--space-xl))); padding: var(--space-xs) var(--space-md); border: 1px solid var(--color-rule); border-radius: var(--radius-card); background: var(--color-paper-3); color: var(--color-ink); font-size: var(--text-sm); opacity: 0; transform: translateX(-50%); transition: opacity var(--dur-short) var(--ease-out); pointer-events: none; }
 
-.ctext { display: none; }
-@media (max-width: 40rem) { :root { --side-w: 100%; } #panel { border-right: 0; } #collapse { width: auto; gap: var(--space-2xs); padding: 0 var(--space-xs); } .ctext { display: inline; } }
+/* écran étroit : barre, sortie, puis listes et propriétés empilées, chacune avec son défilement */
+@media (max-width: 60rem) {
+  .shell, .shell.no-src { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 45dvh 24dvh minmax(0, 1fr); grid-template-areas: "bar" "out" "left" "right"; }
+  .pane--src { display: none; }
+  .bar, .bar__tools, .pane__head { flex-wrap: wrap; }
+  .bar__mid { order: 3; flex-basis: 100%; }
+  .bar__mid .scenebar { width: 100%; }
+  .pane__head { padding-block: var(--space-2xs); }
+  .side--left, .side--right { border: 0; border-top: 1px solid var(--color-rule); overflow-y: auto; }
+  .side--left > *, .sect--grow, .zlist--grow { flex: none; }
+  .zlist--scenes { max-height: none; }
+}
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; } }
 </style>
 </head>
@@ -254,49 +297,44 @@ kbd { display: inline-block; min-width: 1.6em; padding: 0 var(--space-2xs); bord
 <div id="stage" aria-hidden="true"><canvas id="gl" aria-hidden="true"></canvas><canvas id="fx" aria-hidden="true"></canvas></div>
 <div id="overlay"><svg id="svg" aria-hidden="true"></svg></div>
 
-<aside id="panel" aria-label="Régie">
-  <header class="p-head">
+<div id="panel" class="shell">
+  <header class="bar" aria-label="Régie">
     <h1 class="wordmark">Mapping vivant</h1>
     <button id="bFile" class="btn btn--s" type="button" popovertarget="fileMenu">Fichier</button>
-    <button id="collapse" class="icon-btn" type="button" aria-expanded="true" aria-controls="pBody" aria-label="Replier le panneau" title="Replier le panneau"><svg aria-hidden="true"><use href="#i-side"/></svg><span class="ctext" aria-hidden="true">Voir la scène</span></button>
-  </header>
-  <div id="fileMenu" class="menu" popover>
-    <button id="bExport" class="menu__item" type="button" title="Télécharge le calage (zones, grilles, perchoirs, lutin) dans un fichier .json">Exporter le calage</button>
-    <button id="bImport" class="menu__item" type="button" title="Recharge un calage exporté (remplace le calage actuel)">Importer un calage…</button>
-    <hr class="menu__sep">
-    <button id="bReset" class="menu__item menu__item--danger" type="button">Réinitialiser</button>
-  </div>
-  <input type="file" id="fImport" accept=".json,application/json" hidden>
-
-  <div id="pBody" class="p-body">
-    <section class="console" aria-label="Spectacle et sortie">
-      <button id="bShow" class="btn btn--primary btn--wide" type="button">Lancer le spectacle</button>
+    <button id="bHelp" class="btn btn--s" type="button" aria-haspopup="dialog">Aide</button>
+    <div id="fileMenu" class="menu" popover>
+      <button id="bExport" class="menu__item" type="button" title="Télécharge le calage (zones, grilles, perchoirs, lutin) dans un fichier .json">Exporter le calage</button>
+      <button id="bImport" class="menu__item" type="button" title="Recharge un calage exporté (remplace le calage actuel)">Importer un calage…</button>
+      <hr class="menu__sep">
+      <button id="bReset" class="menu__item menu__item--danger" type="button">Réinitialiser</button>
+    </div>
+    <input type="file" id="fImport" accept=".json,application/json" hidden>
+    <div class="bar__mid">
       <div id="sceneBar" class="scenebar" hidden>
         <button id="sPrev" class="icon-btn" type="button" aria-label="Scène précédente" title="Scène précédente (Page précédente)"><svg aria-hidden="true"><use href="#i-left"/></svg></button>
-        <button id="sCur" class="scenebar__cur" type="button" title="Voir les scènes"><span id="sCurName" class="scenebar__name"></span><span id="sCurMeta" class="scenebar__meta"></span></button>
+        <button id="sCur" class="scenebar__cur" type="button" title="Voir la scène en cours"><span id="sCurName" class="scenebar__name"></span><span id="sCurMeta" class="scenebar__meta"></span></button>
         <button id="sNext" class="icon-btn" type="button" aria-label="Scène suivante" title="Scène suivante (Page suivante)"><svg aria-hidden="true"><use href="#i-right"/></svg></button>
       </div>
-      <div class="trio">
-        <button id="bPause" class="btn" type="button" aria-pressed="false">Pause</button>
-        <button id="bGrid" class="btn" type="button" aria-pressed="false">Mire</button>
-        <button id="bFull" class="btn" type="button">Plein écran</button>
-      </div>
-      <div class="duo">
-        <button id="bOut" class="btn" type="button">Ouvrir la sortie</button>
-        <button id="bPrev" class="btn" type="button" aria-pressed="true" hidden title="Coupe les animations dans cette fenêtre pour soulager l’ordinateur">Aperçu animé</button>
-      </div>
-      <p id="outStatus" class="status" role="status"></p>
-    </section>
-
-    <div class="tabs" role="tablist" aria-label="Réglages">
-      <button id="tab-zones" type="button" role="tab" aria-selected="true" aria-controls="tp-zones">Zones</button>
-      <button id="tab-scenes" type="button" role="tab" aria-selected="false" aria-controls="tp-scenes" tabindex="-1">Scènes</button>
-      <button id="tab-lutin" type="button" role="tab" aria-selected="false" aria-controls="tp-lutin" tabindex="-1">Lutin</button>
-      <button id="tab-keys" type="button" role="tab" aria-selected="false" aria-controls="tp-keys" tabindex="-1">Aide</button>
     </div>
+    <div class="bar__tools">
+      <button id="bPause" class="btn btn--s" type="button" aria-pressed="false">Pause</button>
+      <button id="bGrid" class="btn btn--s" type="button" aria-pressed="false">Mire</button>
+      <button id="bFull" class="btn btn--s" type="button">Plein écran</button>
+      <button id="bOut" class="btn btn--s" type="button">Ouvrir la sortie</button>
+      <button id="bShow" class="btn btn--primary" type="button">Lancer le spectacle</button>
+    </div>
+  </header>
 
-    <div id="tp-zones" class="tp" role="tabpanel" aria-labelledby="tab-zones">
-      <div class="list-head">
+  <aside class="side side--left" aria-label="Scènes et zones">
+    <section class="sect">
+      <div class="sect__head">
+        <h2 id="scenesTitle">Scènes<span id="sceneCount" class="count"></span></h2>
+        <button id="bAddScene" class="icon-btn" type="button" aria-label="Nouvelle scène" title="Nouvelle scène : une copie de la scène en cours"><svg aria-hidden="true"><use href="#i-plus"/></svg></button>
+      </div>
+      <ol id="sceneList" class="zlist zlist--scenes" aria-labelledby="scenesTitle"></ol>
+    </section>
+    <section class="sect sect--grow">
+      <div class="sect__head">
         <h2 id="zonesTitle">Zones<span id="zoneCount" class="count"></span></h2>
         <button id="bAdd" class="btn btn--s" type="button" popovertarget="addMenu"><svg aria-hidden="true"><use href="#i-plus"/></svg>Ajouter</button>
       </div>
@@ -316,14 +354,43 @@ kbd { display: inline-block; min-width: 1.6em; padding: 0 var(--space-2xs); bord
         <hr class="menu__sep">
         <button class="menu__item" type="button" data-add="cube">Cube : trois faces liées</button>
       </div>
-      <ol id="zoneList" class="zlist" aria-labelledby="zonesTitle"></ol>
+      <ol id="zoneList" class="zlist zlist--grow" aria-labelledby="zonesTitle"></ol>
       <div id="zoneEmpty" class="empty" hidden>
         <p>Aucune zone sur la scène.</p>
         <p>Une zone est une surface du mur : ajoute-en une, puis cale ses coins.</p>
       </div>
       <p id="zoneOrder" class="note">Le premier plan est en haut de la liste.</p>
+    </section>
+    <button id="lutinRow" class="siderow" type="button" aria-current="false"><span class="siderow__name">Lutin de Noël</span><span id="lutinMeta" class="siderow__meta"></span></button>
+  </aside>
 
-      <section id="zoneCtl" class="insp" aria-label="Zone sélectionnée">
+  <section id="srcPane" class="pane pane--src" aria-labelledby="srcTitle">
+    <div class="pane__head"><h2 id="srcTitle">Source</h2><span id="srcName" class="pane__meta"></span></div>
+    <div class="pane__body pane__body--src"><canvas id="srcView" aria-label="Contenu de la zone choisie, à plat, avant déformation"></canvas></div>
+  </section>
+
+  <section id="outPane" class="pane pane--out" aria-labelledby="outTitle">
+    <div class="pane__head">
+      <h2 id="outTitle">Sortie</h2>
+      <p id="outStatus" class="pane__meta" role="status"></p>
+      <div class="pane__tools">
+        <button id="bSrc" class="btn btn--s" type="button" aria-pressed="true" title="Montre ou masque le panneau Source">Source</button>
+        <button id="bPrev" class="btn btn--s" type="button" aria-pressed="true" hidden title="Coupe les animations dans cette fenêtre pour soulager l’ordinateur">Aperçu animé</button>
+        <button id="bCal" class="btn btn--s" type="button" title="Masque les panneaux pour caler directement sur le mur (touche C)">Calage plein écran</button>
+      </div>
+    </div>
+    <div id="outBody" class="pane__body pane__body--out"></div>
+  </section>
+
+  <aside class="side side--right" aria-labelledby="propsTitle">
+    <div class="sect__head sect__head--props"><h2 id="propsTitle">Propriétés</h2><span id="propsWhat" class="pane__meta"></span></div>
+
+    <div id="tp-zones" class="tp">
+      <div id="propsEmpty" class="empty">
+        <p>Aucune zone choisie.</p>
+        <p>Choisis une zone dans la liste ou sur la scène pour la régler.</p>
+      </div>
+      <section id="zoneCtl" class="insp insp--top" aria-label="Zone sélectionnée">
         <label class="field field--name"><span>Nom de la zone</span><input id="zName" type="text" autocomplete="off" spellcheck="false" maxlength="40"></label>
 
         <fieldset class="group">
@@ -384,17 +451,10 @@ kbd { display: inline-block; min-width: 1.6em; padding: 0 var(--space-2xs); bord
           <button id="bDup" class="btn" type="button">Dupliquer</button>
           <button id="bDel" class="btn btn--danger" type="button">Supprimer la zone</button>
         </div>
-      </section>
     </div>
 
-    <div id="tp-scenes" class="tp" role="tabpanel" aria-labelledby="tab-scenes" hidden>
-      <div class="list-head">
-        <h2 id="scenesTitle">Scènes<span id="sceneCount" class="count"></span></h2>
-        <button id="bAddScene" class="btn btn--s" type="button" title="Copie la scène en cours, que tu modifies ensuite"><svg aria-hidden="true"><use href="#i-plus"/></svg>Nouvelle scène</button>
-      </div>
-      <ol id="sceneList" class="zlist" aria-labelledby="scenesTitle"></ol>
-      <p class="note">Les zones et leur calage sont communs. Chaque scène garde son propre contenu : animation, couleurs, média, zones masquées.</p>
-      <section class="insp" aria-label="Scène en cours">
+    <div id="tp-scenes" class="tp" hidden>
+      <section class="insp insp--top" aria-label="Scène en cours">
         <label class="field field--name"><span>Nom de la scène</span><input id="sName" type="text" autocomplete="off" spellcheck="false" maxlength="40"></label>
         <fieldset class="group">
           <legend>Enchaînement</legend>
@@ -408,7 +468,7 @@ kbd { display: inline-block; min-width: 1.6em; padding: 0 var(--space-2xs); bord
       </section>
     </div>
 
-    <div id="tp-lutin" class="tp" role="tabpanel" aria-labelledby="tab-lutin" hidden>
+    <div id="tp-lutin" class="tp" hidden>
       <button id="bElf" class="btn btn--wide" type="button" aria-pressed="false">Activer le lutin</button>
       <fieldset class="group">
         <legend>Comportement</legend>
@@ -425,31 +485,36 @@ kbd { display: inline-block; min-width: 1.6em; padding: 0 var(--space-2xs); bord
         </div>
       </fieldset>
     </div>
-
-    <div id="tp-keys" class="tp" role="tabpanel" aria-labelledby="tab-keys" hidden>
-      <dl class="keys">
-        <dt><kbd>E</kbd> ou double-clic</dt><dd>Lancer ou arrêter le spectacle</dd>
-        <dt><kbd>Espace</kbd></dt><dd>Pause</dd>
-        <dt><kbd>G</kbd></dt><dd>Mire de calage</dd>
-        <dt><kbd>F</kbd></dt><dd>Plein écran</dd>
-        <dt><kbd>L</kbd></dt><dd>Lutin</dd>
-        <dt><kbd>Page suiv.</kbd> ou <kbd>N</kbd></dt><dd>Scène suivante, aussi depuis la fenêtre projecteur ou une télécommande de présentation</dd>
-        <dt><kbd>Page préc.</kbd> ou <kbd>P</kbd></dt><dd>Scène précédente</dd>
-        <dt><kbd>Flèches</kbd></dt><dd>Déplace d’un pixel le coin ou le point choisi, sinon toute la zone</dd>
-        <dt><kbd>Maj</kbd> et flèches</dt><dd>Par pas de dix pixels</dd>
-        <dt><kbd>Tab</kbd> sur la scène</dt><dd>Coin suivant</dd>
-      </dl>
-      <h3>Sur la scène</h3>
-      <dl class="keys">
-        <dt>Ronds blancs</dt><dd>Les quatre coins d’une zone</dd>
-        <dt>Rond pointillé</dt><dd>Déplace toute la zone</dd>
-        <dt>Points jaunes</dt><dd>La grille de déformation</dd>
-        <dt>Carrés rouges</dt><dd>Les extrémités d’un perchoir</dd>
-      </dl>
-      <p class="note">Les réglages restent dans ce navigateur. Pour les garder ailleurs, utilise Fichier, puis Exporter le calage.</p>
-    </div>
-  </div>
-</aside>
+  </aside>
+</div>
+<button id="bCalExit" class="btn cal-exit" type="button" hidden>Quitter le calage plein écran</button>
+<dialog id="helpDlg" class="dlg dlg--help" aria-labelledby="helpTitle">
+  <form method="dialog" class="dlg__help">
+    <h2 id="helpTitle">Aide</h2>
+    <dl class="keys">
+      <dt><kbd>E</kbd> ou double-clic</dt><dd>Lancer ou arrêter le spectacle</dd>
+      <dt><kbd>C</kbd></dt><dd>Calage plein écran : masque les panneaux pour caler sur le mur</dd>
+      <dt><kbd>Espace</kbd></dt><dd>Pause</dd>
+      <dt><kbd>G</kbd></dt><dd>Mire de calage</dd>
+      <dt><kbd>F</kbd></dt><dd>Plein écran</dd>
+      <dt><kbd>L</kbd></dt><dd>Lutin</dd>
+      <dt><kbd>Page suiv.</kbd> ou <kbd>N</kbd></dt><dd>Scène suivante, aussi depuis la fenêtre projecteur ou une télécommande de présentation</dd>
+      <dt><kbd>Page préc.</kbd> ou <kbd>P</kbd></dt><dd>Scène précédente</dd>
+      <dt><kbd>Flèches</kbd></dt><dd>Déplace d’un pixel le coin ou le point choisi, sinon toute la zone</dd>
+      <dt><kbd>Maj</kbd> et flèches</dt><dd>Par pas de dix pixels</dd>
+      <dt><kbd>Tab</kbd> sur la scène</dt><dd>Coin suivant</dd>
+    </dl>
+    <h3>Sur la scène</h3>
+    <dl class="keys">
+      <dt>Ronds blancs</dt><dd>Les coins d’une zone, ou les sommets d’un cube</dd>
+      <dt>Rond pointillé</dt><dd>Déplace toute la zone</dd>
+      <dt>Points jaunes</dt><dd>La grille de déformation</dd>
+      <dt>Carrés rouges</dt><dd>Les extrémités d’un perchoir</dd>
+    </dl>
+    <p class="note">Les réglages restent dans ce navigateur. Pour les garder ailleurs, utilise Fichier, puis Exporter le calage.</p>
+    <div class="row row--split row--end"><button class="btn" type="submit" value="close">Fermer</button></div>
+  </form>
+</dialog>
 <dialog id="shDlg" class="dlg" aria-labelledby="shDlgTitle">
   <form method="dialog" class="dlg__body">
     <div class="dlg__head">
@@ -1901,16 +1966,17 @@ if (ROLE === "output") document.body.classList.add("output");
 let VW = window.innerWidth, VH = window.innerHeight, VX = 0, VY = 0, outAspect = null;
 function fitStage() {
   let w = window.innerWidth, h = window.innerHeight, x = 0, y = 0;
-  if (outAspect) {
-    // relié à une sortie : l'aperçu se cale à droite du panneau (sauf panneau replié ou écran étroit)
-    let ox = 0, oy = 0;
-    const p = document.getElementById("panel");
-    if (ROLE === "control" && p && !p.classList.contains("min") && w > 640) {
-      ox = Math.round(p.getBoundingClientRect().right) + 16; oy = 16; w -= ox + 16; h -= 32;
-    }
-    if (w / h > outAspect) { const nw = h * outAspect; x = (w - nw) / 2; w = nw; }
-    else { const nh = w / outAspect; y = (h - nh) / 2; h = nh; }
-    x += ox; y += oy;
+  // Contrôle avec ses panneaux : la scène est un aperçu dans le panneau Sortie, au format de l'écran final
+  // (le projecteur s'il est relié, sinon cet écran). En spectacle ou en calage plein écran : toute la fenêtre.
+  const cls = document.body.classList, ob = document.getElementById("outBody");
+  const panes = ROLE === "control" && !cls.contains("show") && !cls.contains("cal") && ob && ob.getClientRects().length;
+  const asp = outAspect || (panes ? screen.width / screen.height : null);
+  if (panes) { const r = ob.getBoundingClientRect(); x = r.left + 12; y = r.top + 12; w = Math.max(40, r.width - 24); h = Math.max(40, r.height - 24); }
+  if (asp) {
+    let ox = x, oy = y;
+    if (w / h > asp) { const nw = h * asp; ox += (w - nw) / 2; w = nw; }
+    else { const nh = w / asp; oy += (h - nh) / 2; h = nh; }
+    x = ox; y = oy;
   }
   VW = Math.round(w); VH = Math.round(h); VX = Math.round(x); VY = Math.round(y);
   for (const el of [stage, overlay]) Object.assign(el.style, { left: VX + "px", top: VY + "px", width: VW + "px", height: VH + "px" });
@@ -2245,7 +2311,7 @@ function layoutAll() { zones.forEach(layout); }
 let drag = null;
 function startDrag(e, z, i) {
   e.preventDefault(); e.stopPropagation();
-  select(z);
+  select(z); showTab("zones");
   if (typeof i === "object") selPt = i; else selCorner = i < (z.kind === "cube" ? 7 : 4) ? i : -1;
   layoutAll();
   drag = { z, i, x: e.clientX, y: e.clientY, q0: z.q.map(p => p.slice()), w0: cloneWarp(z.warp), v0: z.v ? z.v.map(p => p.slice()) : null,
@@ -2275,7 +2341,7 @@ const press = (el, on) => { el.classList.toggle("on", !!on); el.setAttribute("ar
 const ctl = { type: $("cType"), pal: $("cPal"), dens: $("cDens"), speed: $("cSpeed"), size: $("cSize"), feather: $("cFeather"), fit: $("cFit"), mfit: $("cMfit") };
 function select(z) {
   sel = z; selCorner = -1; selPt = null;
-  $("zoneCtl").hidden = !z;
+  $("zoneCtl").hidden = !z; $("propsEmpty").hidden = !!z;
   if (z) {
     for (const k in ctl) ctl[k].value = z[k];
     if (z.kind === "cube") ctl.fit.value = z.cmap === "net" ? "warp" : "cut";
@@ -2291,7 +2357,7 @@ document.querySelectorAll("[data-add]").forEach(b => b.onclick = () => {
   const z = makeZone(b.dataset.add === "cube"
     ? { kind: "cube", type: "cubeEdges", cmap: "screen", v: CUBE_V.map(([x, y]) => [x + ox, y + oy]), q: [[0, 0], [1, 0], [1, 1], [0, 1]] }
     : { type: b.dataset.add, q: [[.3 + ox, .25 + oy], [.62 + ox, .25 + oy], [.62 + ox, .62 + oy], [.3 + ox, .62 + oy]] });
-  select(z); save();
+  select(z); showTab("zones"); save();
   if (z.type === "media") pickMedia();
 });
 ctl.type.onchange = () => {
@@ -2389,13 +2455,31 @@ $("bGrid").onclick = () => { grid = !grid; press($("bGrid"), grid); layoutAll();
 $("bPause").onclick = () => { paused = !paused; $("bPause").textContent = paused ? "Reprendre" : "Pause"; press($("bPause"), paused); };
 $("bFull").onclick = toggleFull;
 $("bShow").onclick = toggleShow;
-$("collapse").onclick = () => {
-  const min = $("panel").classList.toggle("min"), label = min ? "Déplier le panneau" : "Replier le panneau";
-  $("collapse").setAttribute("aria-expanded", String(!min));
-  $("collapse").setAttribute("aria-label", label); $("collapse").title = label;
-  $("collapse").querySelector(".ctext").textContent = min ? "Panneau" : "Voir la scène";
-  if (outAspect) relayout();   // l'aperçu reprend la largeur libérée
-};
+/* Calage plein écran : les panneaux disparaissent, la scène occupe toute la fenêtre (pour caler sur le mur) */
+function setCal(on) {
+  document.body.classList.toggle("cal", on); $("bCalExit").hidden = !on; relayout();
+  if (on) toast("Calage plein écran : touche C pour revenir aux panneaux");
+}
+$("bCal").onclick = () => setCal(true);
+$("bCalExit").onclick = () => setCal(false);
+/* Panneau Source : le contenu de la zone choisie, à plat */
+let srcOn = (() => { try { const v = localStorage.getItem("mapping-vivant-src"); return v === null ? window.innerWidth >= 1500 : v === "1"; } catch (e) { return window.innerWidth >= 1500; } })();
+// au démarrage, pas de recalcul ici : l'observateur de taille du panneau Sortie s'en charge une fois tout prêt
+function srcUI(init) { $("panel").classList.toggle("no-src", !srcOn); press($("bSrc"), srcOn); if (!init) relayout(); }
+$("bSrc").onclick = () => { srcOn = !srcOn; try { localStorage.setItem("mapping-vivant-src", srcOn ? "1" : "0"); } catch (e) {} srcUI(); };
+function drawSource() {
+  const cv = $("srcView");
+  if (!srcOn || !cv.getClientRects().length) return;
+  const r = cv.getBoundingClientRect(), W = Math.round(r.width * DPR), H = Math.round(r.height * DPR);
+  if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; }
+  const g = cv.getContext("2d");
+  g.clearRect(0, 0, W, H);
+  if (!sel || !sel.cv.width) return;
+  const s = Math.min(W / sel.cv.width, H / sel.cv.height), dw = sel.cv.width * s, dh = sel.cv.height * s;
+  g.drawImage(sel.cv, (W - dw) / 2, (H - dh) / 2, dw, dh);
+}
+$("bHelp").onclick = () => $("helpDlg").showModal();
+$("lutinRow").onclick = () => showTab("lutin");
 let resetArm = 0;
 $("bReset").onclick = () => {
   if (Date.now() - resetArm > 2500) { resetArm = Date.now(); $("bReset").textContent = "Confirmer la réinitialisation"; setTimeout(() => $("bReset").textContent = "Réinitialiser", 2500); return; }
@@ -2582,7 +2666,7 @@ function renderZoneList() {
     const name = document.createElement("span"); name.className = "zrow__name"; name.textContent = label;
     const meta = document.createElement("span"); meta.className = "zrow__meta"; meta.textContent = zoneMeta(z);
     pick.append(zoneMap(z), name, meta);
-    pick.onclick = () => { select(z); $("zoneList").querySelector(`[data-id="${z.id}"] .zrow__pick`)?.focus(); };
+    pick.onclick = () => { select(z); showTab("zones"); $("zoneList").querySelector(`[data-id="${z.id}"] .zrow__pick`)?.focus(); };
     li.append(pick,
       iconBtn("i-up", `Passer ${label} devant`, i === zones.length - 1, () => moveZone(z, 1)),
       iconBtn("i-down", `Passer ${label} derrière`, i === 0, () => moveZone(z, -1)));
@@ -2593,6 +2677,7 @@ function renderZoneList() {
   $("zoneOrder").hidden = zones.length === 0;
   $("zoneOrder").textContent = sel ? "Le premier plan est en haut de la liste." : "Choisis une zone dans la liste ou sur la scène pour la régler.";
   if (sel) $("zName").placeholder = sel.kind === "cube" ? "Cube" : NAMES[sel.type];
+  $("srcName").textContent = sel ? zoneLabel(sel) : "Aucune zone choisie";
   const cur = ol.querySelector('[aria-current="true"]');   // ne fait défiler que la liste, jamais le panneau
   if (cur) {
     const r = cur.getBoundingClientRect(), o = ol.getBoundingClientRect();
@@ -2624,32 +2709,16 @@ function syncOutputs() {
 }
 $("panel").addEventListener("input", e => { if (e.target.type === "range") syncOutputs(); });
 
-/* ---------------- Onglets (l'onglet ouvert est dans l'adresse) ---------------- */
-const TABS = ["zones", "scenes", "lutin", "keys"];
-function showTab(name, focus) {
-  for (const t of TABS) {
-    const on = t === name, tab = $("tab-" + t);
-    tab.setAttribute("aria-selected", String(on)); tab.tabIndex = on ? 0 : -1;
-    $("tp-" + t).hidden = !on;
-    if (on && focus) tab.focus();
-  }
+/* ---------------- Propriétés : zone, scène ou lutin (le choix est dans l'adresse) ---------------- */
+const TABS = ["zones", "scenes", "lutin"];
+function showTab(name) {
+  if (!TABS.includes(name)) name = "zones";
+  for (const t of TABS) $("tp-" + t).hidden = t !== name;
+  $("propsWhat").textContent = name === "zones" ? "Zone" : name === "scenes" ? "Scène en cours" : "Lutin de Noël";
+  $("lutinRow").setAttribute("aria-current", String(name === "lutin"));
   if (ROLE === "control") try { history.replaceState(null, "", location.pathname + location.search + (name === "zones" ? "" : "#" + name)); } catch (e) {}
 }
-TABS.forEach((t, i) => {
-  const tab = $("tab-" + t);
-  tab.onclick = () => showTab(t);
-  tab.addEventListener("keydown", e => {
-    let next = null;
-    if (e.key === "ArrowRight") next = TABS[(i + 1) % TABS.length];
-    else if (e.key === "ArrowLeft") next = TABS[(i - 1 + TABS.length) % TABS.length];
-    else if (e.key === "Home") next = TABS[0];
-    else if (e.key === "End") next = TABS[TABS.length - 1];
-    if (!next) return;
-    e.preventDefault(); e.stopPropagation();
-    showTab(next, true);
-  });
-});
-showTab(TABS.includes(location.hash.slice(1)) ? location.hash.slice(1) : "zones");
+showTab(location.hash.slice(1));
 
 /* ---------------- Menus Fichier et Ajouter ----------------
    Popover API ; le menu s'ouvre sous son bouton et reste dans l'écran. Repli simple sans Popover API. */
@@ -2737,7 +2806,9 @@ function toggleFull() {
   } catch (e) { toast("Plein écran indisponible ici."); }
 }
 function setShow(on, quiet) {
+  const was = document.body.classList.contains("show");
   document.body.classList.toggle("show", on);
+  if (was !== !!on) relayout();
   if (on && !quiet) toast("Spectacle lancé. Touche E ou double-clic pour revenir.");
 }
 let toastT;
@@ -2766,6 +2837,8 @@ addEventListener("keydown", e => {
   if (step) { e.preventDefault(); stepScene(step); return; }
   if (e.target.closest?.("#panel") && (k === " " || k === "enter" || k === "tab" || k.startsWith("arrow"))) return;
   if (k === "escape" && document.body.classList.contains("show")) setShow(false);
+  else if (k === "escape" && document.body.classList.contains("cal")) setCal(false);
+  else if (k === "c") setCal(!document.body.classList.contains("cal"));
   else if (k === "e") toggleShow();
   else if (k === "f") toggleFull();
   else if (k === "g") $("bGrid").click();
@@ -2941,7 +3014,7 @@ function renderScenes() {
     const meta = document.createElement("span"); meta.className = "zrow__meta";
     meta.textContent = durLabel(s.dur)[0].toUpperCase() + durLabel(s.dur).slice(1);
     pick.append(name, meta);
-    pick.onclick = () => { goScene(s.id); $("sceneList").querySelector(`[data-id="${s.id}"] .zrow__pick`)?.focus(); };
+    pick.onclick = () => { goScene(s.id); showTab("scenes"); $("sceneList").querySelector(`[data-id="${s.id}"] .zrow__pick`)?.focus(); };
     li.append(pick,
       iconBtn("i-up", `Avancer ${s.name} dans l’ordre`, i === 0, () => moveScene(s, -1)),
       iconBtn("i-down", `Reculer ${s.name} dans l’ordre`, i === scenes.length - 1, () => moveScene(s, 1)));
@@ -2962,7 +3035,7 @@ if (ROLE === "control") {
   $("bDelScene").onclick = deleteScene;
   $("sPrev").onclick = () => stepScene(-1);
   $("sNext").onclick = () => stepScene(1);
-  $("sCur").onclick = () => showTab("scenes", true);
+  $("sCur").onclick = () => showTab("scenes");
   $("sName").addEventListener("input", () => { curSc().name = $("sName").value.trim().slice(0, 40) || "Scène"; saveScenes(); });
   $("sName").addEventListener("blur", () => { $("sName").value = curSc().name; });
   $("sDur").onchange = () => { curSc().dur = +$("sDur").value; sceneClock = 0; sceneLeft = -1; saveScenes(); };
@@ -2991,7 +3064,7 @@ function defaults() {
   makeZone({ type: "fish",    q: [[.06, .52], [.46, .54], [.44, .94], [.05, .92]] });
   makeZone({ type: "flowers", q: [[.52, .5],  [.96, .48], [.95, .94], [.53, .95]] });
 }
-if (ROLE === "control") { loadScenes(); if (!load()) defaults(); select(zones[0] || null); renderScenes(); mediaGC(); }
+if (ROLE === "control") { srcUI(true); loadScenes(); if (!load()) defaults(); select(zones[0] || null); renderScenes(); mediaGC(); }
 
 /* ---------------- Lutin de Noël ---------------- */
 const fx = document.getElementById("fx"), fg = fx.getContext("2d");
@@ -3044,7 +3117,7 @@ function removePerch(p) {
   perches.splice(perches.indexOf(p), 1);
   if (selPerch === p) selPerch = null;
 }
-function savePerches() { elfCfg.perches = perches.map(p => ({ a: p.a, b: p.b })); saveElf(); }
+function savePerches() { elfCfg.perches = perches.map(p => ({ a: p.a, b: p.b })); saveElf(); if (ROLE === "control") elfUI(); }
 (elfCfg.perches || []).forEach(p => makePerch(p.a, p.b));
 stage.addEventListener("pointerdown", e => {
   if (!drawMode || document.body.classList.contains("show")) return;
@@ -3298,6 +3371,8 @@ function elfUI() {
   const b = $("bElf"); press(b, elfCfg.on);
   b.textContent = elfCfg.on ? "Lutin activé" : "Activer le lutin";
   $("eEdge").value = elfCfg.edge; $("eSize").value = elfCfg.size; $("eEnergy").value = elfCfg.energy; syncOutputs();
+  const n = perches.length;
+  $("lutinMeta").textContent = (elfCfg.on ? "Activé" : "Désactivé") + (n ? `, ${n} perchoir${n > 1 ? "s" : ""}` : "");
 }
 $("bElf").onclick = () => { elfCfg.on = !elfCfg.on; saveElf(); elfUI(); };
 $("eEdge").onchange = e => { elfCfg.edge = e.target.value; saveElf(); };
@@ -3351,6 +3426,10 @@ addEventListener("message", e => receive(e.data, e.source));
 if (bc) bc.onmessage = e => receive(e.data, null);
 
 function relayout() { fitStage(); sizeFx(); layoutAll(); layoutPerches(); }
+if (ROLE === "control" && "ResizeObserver" in window) {
+  let rq = 0;
+  new ResizeObserver(() => { cancelAnimationFrame(rq); rq = requestAnimationFrame(relayout); }).observe($("outBody"));
+}
 addEventListener("resize", () => { relayout(); if (ROLE === "output") hello(false); });
 
 /* --- côté contrôle --- */
@@ -3406,8 +3485,8 @@ function linkUI() {
   $("bShow").textContent = linked && outShow ? "Arrêter le spectacle" : "Lancer le spectacle";
   $("bShow").classList.toggle("on", linked && outShow);
   $("outStatus").textContent = linked
-    ? "Le projecteur suit en direct. Double-clic sur la sortie pour son plein écran."
-    : "Ouvre la sortie sur le projecteur pour tout régler d’ici.";
+    ? "Projecteur relié : il suit en direct. Double-clic sur la sortie pour son plein écran."
+    : "Aperçu au format de cet écran. Ouvre la sortie pour projeter sur un second écran.";
 }
 if (ROLE === "control") {
   $("bOut").onclick = openOutput;
@@ -3528,6 +3607,7 @@ function frame(now) {
     if (elf.zone) { drawSparks(fg); drawElf(fg); }
   }
   if (GL) compose();
+  if (ROLE === "control") drawSource();
   if (ROLE === "control") syncOut();
   requestAnimationFrame(frame);
 }
