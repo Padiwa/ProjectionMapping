@@ -237,6 +237,18 @@ body.show .cal-exit { display: none; }
 .shparams { display: grid; gap: var(--space-2xs); }
 .field input[type="color"], .colrow input[type="color"] { width: 100%; height: 36px; padding: var(--space-3xs); border: 1px solid var(--color-muted); border-radius: var(--radius-input); background: var(--color-paper-2); cursor: pointer; }
 #shStatus.is-err { color: var(--color-error); }
+/* sélecteur de couleur intégré : il reste toujours dans l'écran */
+.colorpop { position: fixed; inset: auto; width: min(18rem, calc(100% - 16px)); margin: 0; padding: var(--space-sm); border: 1px solid var(--color-rule); border-radius: var(--radius-card); background: var(--color-paper-2); color: var(--color-ink); }
+.colorpop:popover-open, .colorpop.is-open { display: grid; gap: var(--space-2xs); }
+.colorpop .field { grid-template-columns: 5.5rem minmax(0, 1fr); }
+.colorpop .field--range { grid-template-columns: 5.5rem minmax(0, 1fr) 2.25rem; }
+.colorpop .field input[type="text"] { background: var(--color-paper); font-family: var(--font-mono); }
+.colorpop .note { margin-top: 0; }
+.colorpop__swatches { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: var(--space-2xs); margin-bottom: var(--space-xs); }
+.swatch { position: relative; aspect-ratio: 1; min-height: 24px; padding: 0; border: 1px solid var(--color-rule); border-radius: var(--radius-input); cursor: pointer; transition: border-color var(--dur-micro) var(--ease-out); }
+.swatch::before { content: ""; position: absolute; inset: -2px; }
+.swatch:hover { border-color: var(--color-ink); }
+.swatch[aria-pressed="true"] { outline: 2px solid var(--color-accent); outline-offset: 1px; }
 .dlg--help { width: min(40rem, calc(100% - var(--space-xl))); }
 .dlg__help { display: grid; gap: var(--space-xs); padding: var(--space-md); }
 .dlg__help h2 { font-size: var(--text-md); font-weight: 650; }
@@ -486,6 +498,14 @@ kbd { display: inline-block; min-width: 1.6em; padding: 0 var(--space-2xs); bord
       </fieldset>
     </div>
   </aside>
+</div>
+<div id="colorPop" class="colorpop" popover aria-label="Choisir une couleur">
+  <div id="cpSwatches" class="colorpop__swatches" role="group" aria-label="Nuancier"></div>
+  <label class="field field--range"><span>Teinte</span><input id="cpH" type="range" min="0" max="360" step="1"><output data-out="cpH" data-fmt="n"></output></label>
+  <label class="field field--range"><span>Saturation</span><input id="cpS" type="range" min="0" max="100" step="1"><output data-out="cpS" data-fmt="n"></output></label>
+  <label class="field field--range"><span>Luminosité</span><input id="cpL" type="range" min="0" max="100" step="1"><output data-out="cpL" data-fmt="n"></output></label>
+  <label class="field"><span>Code</span><input id="cpHex" type="text" maxlength="7" spellcheck="false" autocomplete="off" aria-describedby="cpHelp"></label>
+  <p id="cpHelp" class="note">Au format #rrggbb, par exemple #ff8800.</p>
 </div>
 <button id="bCalExit" class="btn cal-exit" type="button" hidden>Quitter le calage plein écran</button>
 <dialog id="helpDlg" class="dlg dlg--help" aria-labelledby="helpTitle">
@@ -1758,6 +1778,17 @@ vec3 mv_pal(float t) { t = fract(t); return t < .3333 ? mix(uColorA, uColorB, t 
 float mv_hash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
 float mv_noise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(mv_hash(i), mv_hash(i + vec2(1, 0)), f.x), mix(mv_hash(i + vec2(0, 1)), mv_hash(i + vec2(1, 1)), f.x), f.y); }
 float mv_fbm(vec2 p) { float v = 0., a = .5; for (int i = 0; i < 5; i++) { v += a * mv_noise(p); p *= 2.; a *= .5; } return v; }
+vec3 mv_g3(vec3 p) { p = vec3(dot(p, vec3(127.1, 311.7, 74.7)), dot(p, vec3(269.5, 183.3, 246.1)), dot(p, vec3(113.5, 271.9, 124.6))); return -1. + 2. * fract(sin(p) * 43758.5453); }
+float mv_gnoise(vec3 p) {
+  vec3 i = floor(p), f = fract(p), u = f * f * f * (f * (f * 6. - 15.) + 10.);
+  return mix(mix(mix(dot(mv_g3(i), f), dot(mv_g3(i + vec3(1, 0, 0)), f - vec3(1, 0, 0)), u.x),
+                 mix(dot(mv_g3(i + vec3(0, 1, 0)), f - vec3(0, 1, 0)), dot(mv_g3(i + vec3(1, 1, 0)), f - vec3(1, 1, 0)), u.x), u.y),
+             mix(mix(dot(mv_g3(i + vec3(0, 0, 1)), f - vec3(0, 0, 1)), dot(mv_g3(i + vec3(1, 0, 1)), f - vec3(1, 0, 1)), u.x),
+                 mix(dot(mv_g3(i + vec3(0, 1, 1)), f - vec3(0, 1, 1)), dot(mv_g3(i + vec3(1, 1, 1)), f - vec3(1, 1, 1)), u.x), u.y), u.z);
+}
+vec2 mv_h2(vec2 p) { p = vec2(dot(p, vec2(127.1, 311.7)), dot(p, vec2(269.5, 183.3))); return fract(sin(p) * 43758.5453); }
+mat2 mv_rot(float a) { float c = cos(a), s = sin(a); return mat2(c, -s, s, c); }
+vec3 mv_mix3(float t) { t = clamp(t, 0., 1.); return t < .5 ? mix(uColorA, uColorB, t * 2.) : mix(uColorB, uColorC, t * 2. - 1.); }
 #line 1
 `;
 const SH_FOOT = `
@@ -1855,6 +1886,288 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
 }` }
 };
 const SH_DEFAULT = "plasma";
+// Catégories de la bibliothèque (ordre d'affichage) et classement des shaders de départ
+const SH_CATS = ["Dégradés", "Bruits et matières", "Mouvements et fluides", "Motifs et points", "Effets"];
+Object.assign(SHADERS.plasma, { cat: "Mouvements et fluides" }); Object.assign(SHADERS.ripples, { cat: "Mouvements et fluides" });
+Object.assign(SHADERS.tunnel, { cat: "Mouvements et fluides" }); Object.assign(SHADERS.kaleido, { cat: "Motifs et points" });
+Object.assign(SHADERS.aurora, { cat: "Bruits et matières" }); Object.assign(SHADERS.checker, { cat: "Motifs et points" });
+Object.assign(SHADERS.fire, { cat: "Bruits et matières" }); Object.assign(SHADERS.neongrid, { cat: "Effets" });
+Object.assign(SHADERS, {
+  /* ---------- Dégradés ---------- */
+  meshgrad: { cat: "Dégradés", name: "Dégradé maillé", src: `uniform float uDistort; // @param 0 1 0.4 Distorsion
+uniform float uSwirl; // @param 0 1 0.3 Tourbillon
+
+void mainImage(out vec4 fragColor, in vec2 fragCoord) {
+  vec2 p = fragCoord / iResolution.xy - .5;
+  float t = iTime * .25;
+  p *= mv_rot(uSwirl * 2. * length(p) * sin(t));
+  p += uDistort * .15 * vec2(sin(p.y * 6. + t * 2.), cos(p.x * 6. - t * 1.7));
+  vec3 cols[4] = vec3[4](uColorA, uColorB, uColorC, mix(uColorA, uColorC, .5));
+  vec3 c = vec3(0.); float ws = 0.;
+  for (int i = 0; i < 4; i++) {
+    float fi = float(i);
+    vec2 q = .32 * vec2(cos(t * (1. + fi * .3) + fi * 1.7), sin(t * (1.2 + fi * .2) + fi * 2.3));
+    float w = 1. / pow(length(p - q) + .02, 2.2 / uScale);
+    c += cols[i] * w; ws += w;
+  }
+  fragColor = vec4(c / ws, 1.);
+}` },
+  meshstatic: { cat: "Dégradés", name: "Dégradé maillé fixe", src: `uniform float uShape; // @param 0 6.28 1.5 Disposition
+uniform float uSoft; // @param 1 4 2 Douceur
+
+void mainImage(out vec4 fragColor, in vec2 fragCoord) {
+  vec2 p = fragCoord / iResolution.xy - .5;
+  vec3 cols[3] = vec3[3](uColorA, uColorB, uColorC);
+  vec3 c = vec3(0.); float ws = 0.;
+  for (int i = 0; i < 3; i++) {
+    float a = uShape + float(i) * 2.094;
+    vec2 q = .3 * vec2(cos(a), sin(a)) / uScale;
+    float w = 1. / pow(length(p - q) + .03, uSoft);
+    c += cols[i] * w; ws += w;
+  }
+  fragColor = vec4(c / ws, 1.);
+}` },
+  radial: { cat: "Dégradés", name: "Dégradé radial", src: `uniform float uRadius; // @param 0.1 1.5 0.65 Rayon
+uniform float uFocal; // @param 0 0.99 0.5 Décalage du foyer
+uniform float uAngle; // @param 0 360 340 Angle du foyer
+uniform float uFalloff; // @param 0 1 0.24 Bord adouci
+uniform float uGrain; // @param 0 1 0 Grain
+
+void mainImage(out vec4 fragColor, in vec2 fragCoord) {
+  vec2 p = (fragCoord - .5 * iResolution.xy) / iResolution.y / uScale;
+  float a = radians(uAngle);
+  vec2 f = uFocal * uRadius * vec2(cos(a), sin(a));
+  vec2 d = p - f; float k = length(d);
+  vec2 dir = d / max(k, 1e-4);
+  // distance du foyer jusqu'au cercle, dans la direction du point
+  float b = dot(f, dir), c = dot(f, f) - uRadius * uRadius, s = -b + sqrt(max(b * b - c, 0.));
+  float t = k / max(s, 1e-4) + .03 * sin(iTime * 1.2);
+  float edge = 1. - smoothstep(1. - uFalloff - .001, 1., t);
+  float g = (mv_hash(fragCoord + fract(iTime) * 100.) - .5) * uGrain * .5;
+  fragColor = vec4((mv_mix3(t) + g) * edge, 1.);
+}` },
+  graingrad: { cat: "Dégradés", name: "Dégradé granuleux", src: `uniform float uGrain; // @param 0 1 0.5 Grain
+uniform float uFlow; // @param 0 2 0.6 Mouvement
+
+void mainImage(out vec4 fragColor, in vec2 fragCoord) {
+  vec2 uv = fragCoord / iResolution.xy;
+  float t = iTime * .15 * uFlow;
+  float v = uv.x * .6 + uv.y * .4 + .35 * mv_fbm(uv * 2. / uScale + t);
+  vec3 col = mv_mix3(.5 + .5 * sin(v * 3.1416 * uDensity + t));
+  float n = mv_hash(floor(fragCoord) + floor(iTime * 24.)) - .5;
+  fragColor = vec4(col + n * uGrain * .35, 1.);
+}` },
+
+  /* ---------- Bruits et matières ---------- */
+  simplex: { cat: "Bruits et matières", name: "Bruit fluide", src: `uniform float uBands; // @param 0 12 0 Bandes
+
+void mainImage(out vec4 fragColor, in vec2 fragCoord) {
+  vec2 p = fragCoord / iResolution.y * 2.5 / uScale;
+  float n = .5 + .55 * mv_gnoise(vec3(p, iTime * .25)) + .25 * mv_gnoise(vec3(p * 2., iTime * .4));
+  n = clamp(n, 0., 1.);
+  if (uBands > .5) n = floor(n * uBands) / uBands;
+  fragColor = vec4(mv_mix3(n * uDensity), 1.);
+}` },
+  perlin: { cat: "Bruits et matières", name: "Bruit de Perlin", src: `uniform float uOctaves; // @param 1 6 4 Détail
+uniform float uContrast; // @param 0.5 3 1.2 Contraste
+
+void mainImage(out vec4 fragColor, in vec2 fragCoord) {
+  vec2 p = fragCoord / iResolution.y * 3. / uScale;
+  float v = 0., a = .5, f = 1.;
+  for (int i = 0; i < 6; i++) {
+    if (float(i) >= floor(uOctaves)) break;
+    v += a * mv_gnoise(vec3(p * f, iTime * .2 + float(i)));
+    f *= 2.; a *= .5;
+  }
+  fragColor = vec4(mv_mix3(clamp(.5 + v * uContrast * uDensity, 0., 1.)), 1.);
+}` },
+  neuro: { cat: "Bruits et matières", name: "Bruit neuronal", src: `uniform float uBright; // @param 0.5 3 1.2 Éclat
+uniform float uWarp; // @param 0 3 1.5 Ramification
+
+void mainImage(out vec4 fragColor, in vec2 fragCoord) {
+  vec2 p = fragCoord / iResolution.y * 3. / uScale;
+  float t = iTime * .12;
+  vec2 q = vec2(mv_fbm(p + t), mv_fbm(p + vec2(3.1, 7.4) - t));
+  float n = mv_fbm(p + uWarp * q);
+  float ridge = pow(1. - abs(n * 2. - 1.), 10. / uBright);   // crêtes fines comme des filaments
+  float glow = ridge + .25 * pow(1. - abs(q.x * 2. - 1.), 6.);
+  fragColor = vec4(mv_mix3(clamp(q.y * 1.4 * uDensity, 0., 1.)) * clamp(glow, 0., 1.5), 1.);
+}` },
+  voronoi: { cat: "Bruits et matières", name: "Voronoï", src: `uniform float uCells; // @param 2 20 6 Cellules
+uniform float uEdge; // @param 0 0.2 0.04 Bordures
+
+void mainImage(out vec4 fragColor, in vec2 fragCoord) {
+  vec2 p = fragCoord / iResolution.y * uCells / uScale;
+  vec2 i = floor(p), f = fract(p), id = vec2(0.);
+  float d1 = 8., d2 = 8.;
+  for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
+    vec2 g = vec2(x, y), o = mv_h2(i + g);
+    o = .5 + .45 * sin(iTime * .6 + 6.2831 * o);
+    float d = length(g + o - f);
+    if (d < d1) { d2 = d1; d1 = d; id = i + g; } else if (d < d2) d2 = d;
+  }
+  float edge = smoothstep(uEdge, uEdge + .02, d2 - d1);
+  fragColor = vec4(mv_mix3(fract(mv_hash(id) * uDensity)) * edge, 1.);
+}` },
+  metaballs: { cat: "Bruits et matières", name: "Métaballes", src: `uniform float uBalls; // @param 2 10 6 Boules
+uniform float uThreshold; // @param 0.5 3 1.2 Seuil
+
+void mainImage(out vec4 fragColor, in vec2 fragCoord) {
+  vec2 p = (fragCoord - .5 * iResolution.xy) / iResolution.y / uScale;
+  float f = 0.; vec3 c = vec3(0.);
+  for (int i = 0; i < 10; i++) {
+    float fi = float(i);
+    if (fi >= floor(uBalls)) break;
+    vec2 q = .35 * vec2(sin(iTime * (.4 + .07 * fi) + fi * 1.9), cos(iTime * (.5 + .05 * fi) + fi * 2.7));
+    float r = (.06 + .03 * sin(fi * 3.1)) * uDensity;
+    float w = r * r / max(dot(p - q, p - q), 1e-5);
+    f += w; c += mv_mix3(fract(fi * .37)) * w;
+  }
+  c /= max(f, 1e-4);
+  float m = smoothstep(uThreshold, uThreshold + .15, f);
+  fragColor = vec4(c * (m + .15 * smoothstep(uThreshold * .5, uThreshold, f) * (1. - m)), 1.);
+}` },
+
+  /* ---------- Mouvements et fluides ---------- */
+  waves: { cat: "Mouvements et fluides", name: "Vagues", src: `uniform float uLines; // @param 2 30 10 Vagues
+uniform float uAmp; // @param 0 1 0.4 Amplitude
+uniform float uWidth; // @param 0.02 0.9 0.35 Épaisseur
+
+void mainImage(out vec4 fragColor, in vec2 fragCoord) {
+  vec2 uv = fragCoord / iResolution.xy;
+  float y = uv.y * uLines / uScale;
+  float off = uAmp * sin(uv.x * 9.42 + iTime + floor(y) * .7);
+  float d = abs(fract(y + off) - .5);
+  float line = 1. - smoothstep(uWidth * .5, uWidth * .5 + .06, d);
+  fragColor = vec4(mv_mix3(fract(floor(y + off) * .17 * uDensity)) * line, 1.);
+}` },
+  swirl: { cat: "Mouvements et fluides", name: "Tourbillon", src: `uniform float uTwist; // @param 0 10 4 Torsion
+uniform float uBands; // @param 2 16 6 Bandes
+
+void mainImage(out vec4 fragColor, in vec2 fragCoord) {
+  vec2 p = (fragCoord - .5 * iResolution.xy) / iResolution.y / uScale;
+  float r = length(p), a = atan(p.y, p.x) + uTwist * r - iTime * .6;
+  float v = .5 + .5 * sin(a * floor(uBands));
+  fragColor = vec4(mv_mix3(clamp(mix(v, r * 1.5, .3) * uDensity, 0., 1.)) * smoothstep(1.2, .2, r), 1.);
+}` },
+  spiral: { cat: "Mouvements et fluides", name: "Spirale", src: `uniform float uArms; // @param 1 8 2 Branches
+uniform float uTight; // @param 2 30 10 Serrage
+uniform float uWidth; // @param 0.05 0.95 0.4 Épaisseur
+
+void mainImage(out vec4 fragColor, in vec2 fragCoord) {
+  vec2 p = (fragCoord - .5 * iResolution.xy) / iResolution.y / uScale;
+  float r = length(p), a = atan(p.y, p.x);
+  float s = fract(a / 6.2831 * floor(uArms) + log(r + 1e-3) * uTight * .25 - iTime * .3);
+  float line = 1. - smoothstep(uWidth - .05, uWidth, abs(s - .5) * 2.);
+  fragColor = vec4(mv_mix3(fract(r * uDensity - iTime * .05)) * line, 1.);
+}` },
+  smokering: { cat: "Mouvements et fluides", name: "Anneau de fumée", src: `uniform float uRadius; // @param 0.1 0.6 0.3 Rayon
+uniform float uThick; // @param 0.02 0.3 0.1 Épaisseur
+
+void mainImage(out vec4 fragColor, in vec2 fragCoord) {
+  vec2 p = (fragCoord - .5 * iResolution.xy) / iResolution.y / uScale;
+  float a = atan(p.y, p.x), r = length(p);
+  float n = mv_fbm(vec2(cos(a), sin(a)) * 1.5 + vec2(iTime * .3, r * 3. - iTime * .5));
+  float d = abs(r - uRadius - (n - .5) * .15);
+  float ring = exp(-pow(d / uThick, 2.)) * (.5 + n);
+  fragColor = vec4(mv_mix3(clamp(n * uDensity, 0., 1.)) * ring, 1.);
+}` },
+  warp: { cat: "Mouvements et fluides", name: "Distorsion", src: `uniform float uWarp; // @param 0 4 2 Distorsion
+
+void mainImage(out vec4 fragColor, in vec2 fragCoord) {
+  vec2 p = fragCoord / iResolution.y * 2. / uScale;
+  float t = iTime * .15;
+  vec2 q = vec2(mv_fbm(p + t), mv_fbm(p + vec2(5.2, 1.3) - t));
+  vec2 r = vec2(mv_fbm(p + uWarp * q + vec2(1.7, 9.2) + t * 1.3), mv_fbm(p + uWarp * q + vec2(8.3, 2.8) - t));
+  float v = mv_fbm(p + uWarp * r);
+  fragColor = vec4(mv_mix3(clamp(v * 1.4 * uDensity, 0., 1.)), 1.);
+}` },
+
+  /* ---------- Motifs et points ---------- */
+  dotorbit: { cat: "Motifs et points", name: "Points en orbite", src: `uniform float uDots; // @param 3 40 16 Points
+uniform float uSize; // @param 0.005 0.08 0.025 Grosseur
+
+void mainImage(out vec4 fragColor, in vec2 fragCoord) {
+  vec2 p = (fragCoord - .5 * iResolution.xy) / iResolution.y / uScale;
+  vec3 c = vec3(0.);
+  for (int i = 0; i < 40; i++) {
+    float fi = float(i);
+    if (fi >= floor(uDots)) break;
+    float ring = .12 + .3 * fract(fi * .618), sp = (.4 + fract(fi * .37)) * (mod(fi, 2.) * 2. - 1.);
+    vec2 q = ring * vec2(cos(iTime * sp + fi * 2.4), sin(iTime * sp + fi * 2.4));
+    float d = length(p - q);
+    vec3 col = mv_mix3(fract(fi * .13));
+    c += col * (smoothstep(uSize, uSize * .4, d) + .02 * uDensity / (d * 30. + .5));
+  }
+  fragColor = vec4(c, 1.);
+}` },
+  dotgrid: { cat: "Motifs et points", name: "Grille de points", src: `uniform float uCells; // @param 4 60 20 Points par ligne
+uniform float uSize; // @param 0.1 0.5 0.3 Grosseur
+
+void mainImage(out vec4 fragColor, in vec2 fragCoord) {
+  vec2 p = fragCoord / iResolution.y * uCells / uScale;
+  vec2 g = fract(p) - .5, id = floor(p);
+  float w = .5 + .5 * sin(iTime * 2. - length(id) * .35 * uDensity);
+  float r = uSize * (.4 + .6 * w);
+  float spot = smoothstep(r, r - .06, length(g));
+  fragColor = vec4(mv_mix3(w) * spot, 1.);
+}` },
+  panels: { cat: "Motifs et points", name: "Panneaux de couleur", src: `uniform float uPanels; // @param 2 12 6 Panneaux
+
+void mainImage(out vec4 fragColor, in vec2 fragCoord) {
+  vec2 p = (fragCoord - .5 * iResolution.xy) / iResolution.y / uScale;
+  vec3 c = vec3(0.);
+  float n = floor(uPanels);
+  for (int i = 0; i < 12; i++) {
+    float fi = float(i);
+    if (fi >= n) break;
+    vec2 q = mv_rot(iTime * .2 + fi * 6.2831 / n) * p;
+    float h = .02 + .25 * uDensity * (.5 + .5 * sin(q.x * 3. + iTime + fi));
+    float panel = (1. - smoothstep(0., .01, abs(q.y) - h)) * smoothstep(.75, .3, abs(q.x));
+    c += mv_mix3(fi / n) * panel * .45;
+  }
+  fragColor = vec4(c, 1.);
+}` },
+  dither: { cat: "Motifs et points", name: "Tramage", src: `uniform float uPixel; // @param 1 12 3 Taille des pixels
+
+float b2(vec2 v) { return 2. * v.x + 3. * v.y - 4. * v.x * v.y; }
+float bayer4(vec2 p) { p = mod(p, 4.); return (4. * b2(mod(p, 2.)) + b2(floor(p / 2.))) / 16.; }
+
+void mainImage(out vec4 fragColor, in vec2 fragCoord) {
+  vec2 px = floor(fragCoord / floor(uPixel));
+  vec2 uv = px * floor(uPixel) / iResolution.xy;
+  float v = .5 + .5 * sin(uv.x * 4. / uScale + iTime * .7) * cos(uv.y * 3. / uScale - iTime * .5);
+  float lvl = clamp(floor(clamp(v * uDensity, 0., 1.) * 3. + bayer4(px)), 0., 3.);
+  vec3 col = lvl < .5 ? vec3(0.) : lvl < 1.5 ? uColorA : lvl < 2.5 ? uColorB : uColorC;
+  fragColor = vec4(col, 1.);
+}` },
+
+  /* ---------- Effets ---------- */
+  godrays: { cat: "Effets", name: "Rayons de lumière", src: `uniform float uRays; // @param 4 60 24 Rayons
+uniform float uSpread; // @param 0.1 1 0.6 Ouverture
+uniform float uHeight; // @param -0.5 1.2 1 Hauteur de la source
+
+void mainImage(out vec4 fragColor, in vec2 fragCoord) {
+  vec2 uv = (fragCoord - vec2(.5 * iResolution.x, uHeight * iResolution.y)) / iResolution.y;
+  float a = atan(uv.x, -uv.y) / uSpread, r = length(uv);
+  float n = mv_noise(vec2(a * uRays, iTime * .4)) * .6 + mv_noise(vec2(a * uRays * 2.3, -iTime * .3)) * .4;
+  float ray = pow(n, 3. / uDensity) * smoothstep(1.6 * uScale, 0., r) * smoothstep(1.2, .6, abs(a));
+  fragColor = vec4(mv_mix3(n) * ray * 1.6, 1.);
+}` },
+  border: { cat: "Effets", name: "Bordure pulsante", src: `uniform float uThick; // @param 0.01 0.3 0.08 Épaisseur
+uniform float uPulse; // @param 0 3 1 Pulsation
+
+void mainImage(out vec4 fragColor, in vec2 fragCoord) {
+  vec2 uv = fragCoord / iResolution.xy;
+  vec2 e = min(uv, 1. - uv) * iResolution.xy / iResolution.y;   // distance aux bords
+  float d = min(e.x, e.y);
+  float th = uThick * (1. + .5 * uPulse * sin(iTime * 3.)) * uScale;
+  float glow = exp(-d / max(th, 1e-3) * 3.);
+  vec3 col = mv_mix3(.5 + .5 * sin((uv.x + uv.y) * 6. - iTime * 2. * uDensity));
+  fragColor = vec4(col * glow, 1.);
+}` }
+});
+
 const SHR = (() => {
   try {
     const cv = document.createElement("canvas"); cv.width = cv.height = 64;
@@ -2530,7 +2843,9 @@ function shaderUI() {
   shaderStatus(sel.anim && sel.anim.b ? sel.anim.b.err : "");
 }
 if (ROLE === "control") {
-  $("shPreset").replaceChildren(...Object.entries(SHADERS).map(([id, s]) => new Option(s.name, id)),
+  const groups = {};
+  for (const [id, sh] of Object.entries(SHADERS)) (groups[sh.cat] = groups[sh.cat] || []).push(new Option(sh.name, id));
+  $("shPreset").replaceChildren(...SH_CATS.filter(c => groups[c]).map(c => { const og = document.createElement("optgroup"); og.label = c; og.append(...groups[c]); return og; }),
     Object.assign(new Option("Personnalisé", "custom"), { id: "shCustomOpt", hidden: true }));
   $("shPreset").onchange = () => {
     if (!sel || !SHADERS[$("shPreset").value]) return;
@@ -2569,6 +2884,71 @@ if (ROLE === "control") {
       e.preventDefault();
       const a = code.selectionStart; code.setRangeText("  ", a, code.selectionEnd, "end");
     }
+  });
+}
+
+/* ---------------- Sélecteur de couleur intégré ----------------
+   Remplace celui du navigateur (qui peut s'ouvrir hors de l'écran) pour toutes les couleurs des panneaux :
+   un clic sur un champ couleur ouvre ce sélecteur, placé pour rester entièrement visible. */
+const CP_SWATCHES = ["#ffffff", "#ffe6b3", "#ffd23f", "#ff8c42", "#ff3b3b", "#ff9ec7", "#ff3fd0", "#b57bff",
+  "#7a6bff", "#3b82f6", "#8fd3ff", "#29f0ff", "#00ffe1", "#4dff7a", "#b4ff4f", "#9a9a9a"];
+let cpTarget = null;
+function hex2hsl(hex) {
+  const [r, g, b] = hex3(hex), mx = Math.max(r, g, b), mn = Math.min(r, g, b), l = (mx + mn) / 2, d = mx - mn;
+  let h = 0, sat = 0;
+  if (d) { sat = d / (1 - Math.abs(2 * l - 1)); h = mx === r ? ((g - b) / d) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4; h = (h * 60 + 360) % 360; }
+  return [h, sat, l];
+}
+function cpEmit(hex) {   // envoie la couleur au champ d'origine, comme s'il avait été modifié à la main
+  if (!cpTarget) return;
+  cpTarget.value = hex;
+  cpTarget.dispatchEvent(new Event("input", { bubbles: true }));
+  for (const b of $("cpSwatches").children) b.setAttribute("aria-pressed", String(b.dataset.c === hex));
+}
+function cpShow(hex) {   // met les curseurs et le code sur cette couleur
+  const [h, sat, l] = hex2hsl(hex);
+  $("cpH").value = Math.round(h); $("cpS").value = Math.round(sat * 100); $("cpL").value = Math.round(l * 100);
+  if (document.activeElement !== $("cpHex")) $("cpHex").value = hex;
+  for (const b of $("cpSwatches").children) b.setAttribute("aria-pressed", String(b.dataset.c === hex));
+  syncOutputs();
+}
+function cpOpen(input) {
+  const pop = $("colorPop");
+  cpTarget = input; cpShow(input.value.toLowerCase());
+  if (pop.showPopover) { if (!pop.matches(":popover-open")) pop.showPopover(); } else pop.classList.add("is-open");
+  // sous le champ si la place suffit, sinon au-dessus ; jamais hors de l'écran
+  const r = input.getBoundingClientRect(), w = pop.offsetWidth, h = pop.offsetHeight;
+  let top = r.bottom + 6;
+  if (top + h > window.innerHeight - 8) top = r.top - h - 6;
+  pop.style.top = Math.max(8, Math.min(top, window.innerHeight - h - 8)) + "px";
+  pop.style.left = Math.max(8, Math.min(r.right - w, window.innerWidth - w - 8)) + "px";
+  $("cpSwatches").querySelector('[aria-pressed="true"]')?.focus() || $("cpSwatches").firstChild.focus();
+}
+if (ROLE === "control") {
+  $("cpSwatches").replaceChildren(...CP_SWATCHES.map(c => {
+    const b = document.createElement("button");
+    b.type = "button"; b.className = "swatch"; b.dataset.c = c; b.style.background = c;
+    b.setAttribute("aria-label", c); b.title = c;
+    b.onclick = () => { cpShow(c); cpEmit(c); };
+    return b;
+  }));
+  for (const id of ["cpH", "cpS", "cpL"]) $(id).addEventListener("input", () => {
+    const hex = hsl2hex(+$("cpH").value, +$("cpS").value / 100, +$("cpL").value / 100);
+    $("cpHex").value = hex; cpEmit(hex);
+  });
+  $("cpHex").addEventListener("input", () => {
+    let v = $("cpHex").value.trim().toLowerCase();
+    if (/^[0-9a-f]{6}$/.test(v)) v = "#" + v;
+    if (/^#[0-9a-f]{6}$/.test(v)) { cpShow(v); cpEmit(v); }
+  });
+  // le champ couleur du navigateur n'ouvre plus sa propre fenêtre : il ouvre celle-ci
+  document.addEventListener("click", e => {
+    const t = e.target;
+    if (t instanceof HTMLInputElement && t.type === "color" && t.closest("#panel")) { e.preventDefault(); cpOpen(t); }
+  }, true);
+  document.addEventListener("pointerdown", e => {   // repli sans Popover API : fermer en cliquant ailleurs
+    const pop = $("colorPop");
+    if (!pop.showPopover && pop.classList.contains("is-open") && !pop.contains(e.target) && e.target.type !== "color") pop.classList.remove("is-open");
   });
 }
 
