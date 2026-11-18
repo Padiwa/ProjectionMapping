@@ -80,6 +80,8 @@
     <label><span>Bords doux</span><input id="cFeather" type="range" min="0" max="0.35" step="0.01"></label>
     <label><span>Grille</span>
       <select id="cWarp"><option value="2">4 coins</option><option value="3">3 × 3 points</option><option value="4">4 × 4 points</option><option value="5">5 × 5 points</option><option value="6">6 × 6 points</option></select></label>
+    <label><span>Image</span>
+      <select id="cFit" title="Déformée : l'image épouse la forme (objet courbe, projecteur de biais). Découpée : l'image garde ses proportions, la forme la découpe."><option value="warp">Déformée (épouse la forme)</option><option value="cut">Découpée (sans déformation)</option></select></label>
     <div class="row">
       <button id="bFlat" title="Remet les points de la grille à plat, sans toucher aux coins">Aplanir</button>
       <button id="bDup">Dupliquer</button>
@@ -117,7 +119,8 @@
 
   <div class="hint">
     Glisse les <b>ronds</b> sur les coins de chaque surface, le <b>✥</b> déplace la zone entière.<br>
-    Choisis une <b>grille</b> pour ajouter des points jaunes : ils tordent l'image pour suivre une surface courbe.<br>
+    Choisis une <b>grille</b> pour ajouter des points jaunes : ils changent la forme de la zone.
+    En image <b>déformée</b> l'animation épouse la forme ; en image <b>découpée</b> elle garde ses proportions.<br>
     <kbd>Flèches</kbd> déplacent le coin sélectionné au pixel près, ou toute la zone si aucun coin n'est choisi (<kbd>Maj</kbd> = ×10).<br>
     <kbd>Tab</kbd> passe au coin suivant.<br>
     <kbd>E</kbd> ou <b>double-clic</b> sur le fond : afficher / masquer l'interface.<br>
@@ -1171,8 +1174,10 @@ const GL = (() => {
     if (!g) return null;
     const sh = (type, src) => { const s = g.createShader(type); g.shaderSource(s, src); g.compileShader(s); if (!g.getShaderParameter(s, g.COMPILE_STATUS)) throw new Error(g.getShaderInfoLog(s)); return s; };
     const pr = g.createProgram();
-    g.attachShader(pr, sh(g.VERTEX_SHADER, "attribute vec2 p;attribute vec2 t;uniform vec2 res;varying vec2 vt;void main(){vt=t;vec2 c=p/res*2.0-1.0;gl_Position=vec4(c.x,-c.y,0.0,1.0);}"));
-    g.attachShader(pr, sh(g.FRAGMENT_SHADER, "precision mediump float;varying vec2 vt;uniform sampler2D tex;void main(){gl_FragColor=texture2D(tex,vt);}"));
+    // p : position écran, t : coordonnée dans l'image, gq : coordonnée dans la grille (sert aux bords doux)
+    g.attachShader(pr, sh(g.VERTEX_SHADER, "attribute vec2 p;attribute vec2 t;attribute vec2 gq;uniform vec2 res;varying vec2 vt;varying vec2 vg;void main(){vt=t;vg=gq;vec2 c=p/res*2.0-1.0;gl_Position=vec4(c.x,-c.y,0.0,1.0);}"));
+    // bords doux calculés le long du contour (courbe) de la zone, en fraction du plus petit côté
+    g.attachShader(pr, sh(g.FRAGMENT_SHADER, "precision mediump float;varying vec2 vt;varying vec2 vg;uniform sampler2D tex;uniform vec2 fs;uniform float fe;void main(){vec2 e=min(vg,1.0-vg)*fs;float a=fe>0.0?clamp(e.x/fe,0.0,1.0)*clamp(e.y/fe,0.0,1.0):1.0;gl_FragColor=texture2D(tex,vt)*a;}"));
     g.linkProgram(pr);
     if (!g.getProgramParameter(pr, g.LINK_STATUS)) throw new Error(g.getProgramInfoLog(pr));
     g.useProgram(pr);
@@ -1182,12 +1187,13 @@ const GL = (() => {
     g.bufferData(g.ELEMENT_ARRAY_BUFFER, new Uint16Array(idx), g.STATIC_DRAW);
     g.pixelStorei(g.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
     g.enable(g.BLEND); g.blendFunc(g.ONE, g.ONE_MINUS_SRC_ALPHA);
-    return { g, n: idx.length, aP: g.getAttribLocation(pr, "p"), aT: g.getAttribLocation(pr, "t"), uRes: g.getUniformLocation(pr, "res") };
+    return { g, n: idx.length, aP: g.getAttribLocation(pr, "p"), aT: g.getAttribLocation(pr, "t"), aG: g.getAttribLocation(pr, "gq"),
+      uRes: g.getUniformLocation(pr, "res"), uFs: g.getUniformLocation(pr, "fs"), uFe: g.getUniformLocation(pr, "fe") };
   } catch (e) { console.warn("WebGL indisponible : déformation limitée aux 4 coins.", e); return null; }
 })();
 if (!GL) glc.remove();
 function compose() {
-  const { g, aP, aT, uRes, n } = GL;
+  const { g, aP, aT, aG, uRes, uFs, uFe, n } = GL;
   g.viewport(0, 0, glc.width, glc.height);
   g.clearColor(0, 0, 0, 1); g.clear(g.COLOR_BUFFER_BIT);
   g.uniform2f(uRes, VW, VH);
@@ -1199,16 +1205,23 @@ function compose() {
     }
     g.bindBuffer(g.ARRAY_BUFFER, z.vbo);
     if (z.meshDirty) {   // maillage recalculé seulement quand la zone bouge
-      const a = new Float32Array((MESH + 1) * (MESH + 1) * 4);
+      // « Déformée » : l'image entière est étirée sur la grille.
+      // « Découpée » : l'image garde ses proportions, la forme ne fait que la découper.
+      const a = new Float32Array((MESH + 1) * (MESH + 1) * 6), cut = z.fit === "cut", bb = z.bb;
       let k = 0;
       for (let j = 0; j <= MESH; j++) for (let i = 0; i <= MESH; i++) {
         const u = i / MESH, v = j / MESH, p = warpPx(z, u, v);
-        a[k++] = p[0]; a[k++] = p[1]; a[k++] = u; a[k++] = v;
+        a[k++] = p[0]; a[k++] = p[1];
+        a[k++] = cut ? (p[0] - bb[0]) / bb[2] : u; a[k++] = cut ? (p[1] - bb[1]) / bb[3] : v;
+        a[k++] = u; a[k++] = v;
       }
       g.bufferData(g.ARRAY_BUFFER, a, g.DYNAMIC_DRAW); z.meshDirty = false;
     }
-    g.enableVertexAttribArray(aP); g.vertexAttribPointer(aP, 2, g.FLOAT, false, 16, 0);
-    g.enableVertexAttribArray(aT); g.vertexAttribPointer(aT, 2, g.FLOAT, false, 16, 8);
+    g.enableVertexAttribArray(aP); g.vertexAttribPointer(aP, 2, g.FLOAT, false, 24, 0);
+    g.enableVertexAttribArray(aT); g.vertexAttribPointer(aT, 2, g.FLOAT, false, 24, 8);
+    g.enableVertexAttribArray(aG); g.vertexAttribPointer(aG, 2, g.FLOAT, false, 24, 16);
+    const m = Math.max(1, Math.min(z.sw, z.sh));
+    g.uniform2f(uFs, z.sw / m, z.sh / m); g.uniform1f(uFe, grid ? 0 : z.feather);
     g.bindTexture(g.TEXTURE_2D, z.tex);
     g.texImage2D(g.TEXTURE_2D, 0, g.RGBA, g.RGBA, g.UNSIGNED_BYTE, z.cv);
     g.drawElements(g.TRIANGLES, n, g.UNSIGNED_SHORT, 0);
@@ -1218,7 +1231,7 @@ function compose() {
 /* ---------------- Zones ---------------- */
 const SVGNS = "http://www.w3.org/2000/svg";
 function makeZone(o) {
-  const z = Object.assign({ id: uid++, type: "birds", pal: "nature", dens: 1, speed: 1, size: 1, feather: .08,
+  const z = Object.assign({ id: uid++, type: "birds", pal: "nature", dens: 1, speed: 1, size: 1, feather: .08, fit: "warp",
     q: [[.3, .3], [.7, .3], [.7, .7], [.3, .7]] }, o);
   z.q = z.q.map(p => p.slice());
   z.warp = o.warp && o.warp.d ? cloneWarp(o.warp) : flatWarp(2, 2);
@@ -1256,7 +1269,17 @@ function layout(z) {
   const q = px(z);
   z.H = homog(z.q);
   const d = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
-  let w = (d(q[0], q[1]) + d(q[3], q[2])) / 2, h = (d(q[0], q[3]) + d(q[1], q[2])) / 2;
+  z.sw = (d(q[0], q[1]) + d(q[3], q[2])) / 2; z.sh = (d(q[0], q[3]) + d(q[1], q[2])) / 2;
+  let w = z.sw, h = z.sh;
+  if (GL && z.fit === "cut") {   // image non déformée : le canvas couvre la boîte englobante de la forme
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (let j = 0; j <= 8; j++) for (let i = 0; i <= 8; i++) {
+      const p = warpPx(z, i / 8, j / 8);
+      x0 = Math.min(x0, p[0]); y0 = Math.min(y0, p[1]); x1 = Math.max(x1, p[0]); y1 = Math.max(y1, p[1]);
+    }
+    z.bb = [x0, y0, Math.max(1, x1 - x0), Math.max(1, y1 - y0)];
+    w = z.bb[2]; h = z.bb[3];
+  }
   w = clamp(Math.round(w), 40, 2400); h = clamp(Math.round(h), 40, 2400);
   if (z.w !== w || z.h !== h) {
     z.w = w; z.h = h;
@@ -1329,7 +1352,7 @@ addEventListener("pointercancel", endDrag);
 
 /* ---------------- Panneau ---------------- */
 const $ = id => document.getElementById(id);
-const ctl = { type: $("cType"), pal: $("cPal"), dens: $("cDens"), speed: $("cSpeed"), size: $("cSize"), feather: $("cFeather") };
+const ctl = { type: $("cType"), pal: $("cPal"), dens: $("cDens"), speed: $("cSpeed"), size: $("cSize"), feather: $("cFeather"), fit: $("cFit") };
 function select(z) {
   sel = z; selCorner = -1; selPt = null;
   $("zoneCtl").style.opacity = z ? 1 : .35; $("zoneCtl").style.pointerEvents = z ? "" : "none";
@@ -1354,7 +1377,7 @@ for (const k of ["dens", "speed", "size", "feather"]) ctl[k].oninput = () => {
 $("bDel").onclick = () => { if (sel) { removeZone(sel); save(); } };
 $("bDup").onclick = () => {
   if (!sel) return;
-  const s = sel, z = makeZone({ type: s.type, pal: s.pal, dens: s.dens, speed: s.speed, size: s.size, feather: s.feather, q: s.q.map(([x, y]) => [x + .04, y + .04]), warp: s.warp });
+  const s = sel, z = makeZone({ type: s.type, pal: s.pal, dens: s.dens, speed: s.speed, size: s.size, feather: s.feather, fit: s.fit, q: s.q.map(([x, y]) => [x + .04, y + .04]), warp: s.warp });
   select(z); save();
 };
 $("bRot").onclick = () => {
@@ -1367,6 +1390,8 @@ $("bRot").onclick = () => {
   setType(sel, sel.type); layout(sel); save();
 };
 $("cWarp").onchange = () => { if (sel) { const n = +$("cWarp").value; selPt = null; setWarp(sel, n, n); save(); } };
+ctl.fit.onchange = () => { if (sel) { sel.fit = ctl.fit.value; layout(sel); save(); } };
+if (!GL) ctl.fit.closest("label").style.display = "none";   // sans WebGL, seule l'image déformée existe
 $("bFlat").onclick = () => { if (sel) { sel.warp = flatWarp(sel.warp.nx, sel.warp.ny); layout(sel); save(); } };
 $("bGrid").onclick = () => { grid = !grid; $("bGrid").classList.toggle("on", grid); };
 $("bPause").onclick = () => { paused = !paused; $("bPause").textContent = paused ? "Reprendre" : "Pause"; $("bPause").classList.toggle("on", paused); };
@@ -1433,7 +1458,7 @@ addEventListener("keydown", e => {
 /* ---------------- Sauvegarde ---------------- */
 function save() {
   if (ROLE === "output") return;   // la sortie ne fait que suivre le contrôle
-  try { localStorage.setItem(KEY, JSON.stringify(zones.map(z => ({ type: z.type, pal: z.pal, dens: z.dens, speed: z.speed, size: z.size, feather: z.feather, q: z.q, warp: z.warp })))); } catch (e) {}
+  try { localStorage.setItem(KEY, JSON.stringify(zones.map(z => ({ type: z.type, pal: z.pal, dens: z.dens, speed: z.speed, size: z.size, feather: z.feather, fit: z.fit, q: z.q, warp: z.warp })))); } catch (e) {}
 }
 function load() {
   try { const d = JSON.parse(localStorage.getItem(KEY) || "null"); if (Array.isArray(d) && d.length) { d.forEach(o => ANIMS[o.type] && makeZone(o)); return true; } } catch (e) {}
@@ -1805,7 +1830,7 @@ addEventListener("resize", () => { relayout(); if (ROLE === "output") hello(fals
 function snapshot() {
   return {
     type: "state",
-    zones: zones.map(z => ({ id: z.id, type: z.type, pal: z.pal, dens: z.dens, speed: z.speed, size: z.size, feather: z.feather, q: z.q, warp: z.warp })),
+    zones: zones.map(z => ({ id: z.id, type: z.type, pal: z.pal, dens: z.dens, speed: z.speed, size: z.size, feather: z.feather, fit: z.fit, q: z.q, warp: z.warp })),
     sel: sel ? sel.id : null, selCorner, selPt,
     perches: perches.map(p => ({ a: p.a, b: p.b })), selPerch: perches.indexOf(selPerch),
     elf: { on: elfCfg.on, edge: elfCfg.edge, size: elfCfg.size, energy: elfCfg.energy },
@@ -1876,7 +1901,7 @@ function applyState(m) {
         if (z.pal !== o.pal) { z.pal = o.pal; z.anim.recolor?.(); }
         if (z.size !== o.size) { z.anim.rescale?.(o.size / z.size); z.size = o.size; }
       }
-      z.dens = o.dens; z.speed = o.speed; z.feather = o.feather; z.q = o.q.map(p => p.slice());
+      z.dens = o.dens; z.speed = o.speed; z.feather = o.feather; z.fit = o.fit || "warp"; z.q = o.q.map(p => p.slice());
       const W = o.warp || flatWarp(2, 2), rebuild = W.nx !== z.warp.nx || W.ny !== z.warp.ny;
       z.warp = cloneWarp(W);
       if (rebuild) buildPtHandles(z);
@@ -1943,7 +1968,7 @@ function frame(now) {
     if (still) continue;
     if (!paused) { z.t += dt; z.anim.update(dt, w, h, z.t); }
     z.anim.draw(g, w, h, z.t);
-    feather(g, w, h, z.feather);
+    if (!GL) feather(g, w, h, z.feather);   // avec WebGL, les bords doux sont faits dans le shader
   }
   fg.setTransform(DPR, 0, 0, DPR, 0, 0);
   fg.clearRect(0, 0, VW, VH);
