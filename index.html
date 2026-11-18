@@ -1936,14 +1936,33 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
   fragColor = vec4(mv_pal(z * .1) * mix(.25, 1., s) * smoothstep(0., .25, r), 1.);
 }` },
   kaleido: { name: "Kaléidoscope", src: `uniform float uSides; // @param 3 12 6 Branches
+uniform float uZoom; // @param -2 2 0 Zoom infini
+uniform float uTwist; // @param 0 2 0 Spirale
 
-void mainImage(out vec4 fragColor, in vec2 fragCoord) {
-  vec2 uv = (fragCoord - .5 * iResolution.xy) / iResolution.y / uScale;
+// Une couche du kaléidoscope : toutes les couches sont le même motif, à des échelles différentes
+vec3 layer(vec2 uv) {
   float seg = 6.2831 / floor(uSides), r = length(uv);
   float a = abs(mod(atan(uv.y, uv.x) + iTime * .2, seg) - seg * .5);
   vec2 p = vec2(cos(a), sin(a)) * r * 3. * uDensity;
   float v = mv_fbm(p + iTime * .3);
-  fragColor = vec4(mv_pal(v + r - iTime * .05) * (.15 + .85 * smoothstep(.25, .6, v)), 1.);
+  return mv_pal(v + r - iTime * .05) * (.15 + .85 * smoothstep(.25, .6, v));
+}
+
+void mainImage(out vec4 fragColor, in vec2 fragCoord) {
+  vec2 uv = (fragCoord - .5 * iResolution.xy) / iResolution.y / uScale;
+  uv *= mv_rot(uTwist * log2(length(uv) + .001));   // spirale : l'angle tourne avec la profondeur
+  if (abs(uZoom) < .01) { fragColor = vec4(layer(uv), 1.); return; }
+  // Zoom infini qui boucle : quatre couches, chacune deux fois plus grande que la précédente.
+  // Elles grossissent ensemble ; la plus grande s'efface pendant qu'une nouvelle naît au centre,
+  // et au bout d'un cycle chaque couche a pris exactement la place de la suivante : aucune coupure.
+  float f = fract(iTime * uZoom * .25);
+  // Fondu serré : à chaque instant une couche domine, le motif garde tout son contraste.
+  vec3 c = vec3(0.); float ws = 0.;
+  for (int i = 0; i < 4; i++) {
+    float k = float(i) + f, w = pow(sin(3.14159 * k / 4.), 8.) + 1e-4;
+    c += w * layer(uv * exp2(2. - k)); ws += w;
+  }
+  fragColor = vec4(c / ws, 1.);
 }` },
   aurora: { name: "Aurore", src: `uniform float uFlow; // @param 0 3 1 Mouvement
 
@@ -2326,8 +2345,21 @@ function shaderBuild(src) {
 }
 const hex3 = h => { const n = parseInt(h.slice(1), 16); return [(n >> 16) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255]; };
 const shaderOf = id => ({ id, base: id, src: SHADERS[id].src, params: {} });
+// versions précédentes du code des modèles, pour mettre à jour les zones qui ne l'ont pas modifié
+const SH_OLD = { kaleido: [`uniform float uSides; // @param 3 12 6 Branches
+
+void mainImage(out vec4 fragColor, in vec2 fragCoord) {
+  vec2 uv = (fragCoord - .5 * iResolution.xy) / iResolution.y / uScale;
+  float seg = 6.2831 / floor(uSides), r = length(uv);
+  float a = abs(mod(atan(uv.y, uv.x) + iTime * .2, seg) - seg * .5);
+  vec2 p = vec2(cos(a), sin(a)) * r * 3. * uDensity;
+  float v = mv_fbm(p + iTime * .3);
+  fragColor = vec4(mv_pal(v + r - iTime * .05) * (.15 + .85 * smoothstep(.25, .6, v)), 1.);
+}`] };
 function ensureShader(z) {
   if (!z.shader || typeof z.shader.src !== "string") z.shader = shaderOf(SH_DEFAULT);
+  const old = SH_OLD[z.shader.id];
+  if (old && old.includes(z.shader.src) && SHADERS[z.shader.id]) z.shader.src = SHADERS[z.shader.id].src;
   return z.shader;
 }
 
@@ -2337,7 +2369,7 @@ class Shader {
   update(dt) { this.t += dt * this.z.speed; this.dt = dt; }
   dispose() { if (this.b && this.b.prog) SHR.gl.deleteProgram(this.b.prog); this.b = null; }
   draw(g, w, h) {
-    const sh = this.z.shader || shaderOf(SH_DEFAULT);
+    const sh = this.z.shader ? ensureShader(this.z) : shaderOf(SH_DEFAULT);   // met aussi à jour un ancien modèle non modifié
     if (sh.src !== this.key) {
       this.dispose(); this.key = sh.src; this.b = shaderBuild(sh.src);
       if (this.z === sel && ROLE === "control") shaderStatus(this.b.err);
