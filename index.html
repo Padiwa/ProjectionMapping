@@ -66,12 +66,20 @@
     <button data-add="petals">🍃 Pétales</button>
     <button data-add="tree">🎄 Sapin</button>
     <button data-add="solar">🪐 Système solaire</button>
+    <button data-add="media">🎞️ Média</button>
   </div>
 
   <div id="zoneCtl">
     <h2>Zone sélectionnée</h2>
     <label><span>Animation</span>
-      <select id="cType"><option value="birds">Oiseaux</option><option value="fish">Poissons</option><option value="flowers">Fleurs</option><option value="butterflies">Papillons</option><option value="jelly">Méduses</option><option value="fireflies">Lucioles</option><option value="petals">Pluie de pétales</option><option value="tree">Sapin illuminé</option><option value="solar">Système solaire</option></select></label>
+      <select id="cType"><option value="birds">Oiseaux</option><option value="fish">Poissons</option><option value="flowers">Fleurs</option><option value="butterflies">Papillons</option><option value="jelly">Méduses</option><option value="fireflies">Lucioles</option><option value="petals">Pluie de pétales</option><option value="tree">Sapin illuminé</option><option value="solar">Système solaire</option><option value="media">Média (vidéo, image, caméra)</option></select></label>
+    <div id="mediaCtl">
+      <div class="row"><button id="bPick">🎞️ Choisir un fichier…</button><button id="bCam">📷 Caméra</button></div>
+      <div class="hint" id="mName" style="margin-top:4px"></div>
+      <label><span>Remplissage</span><select id="cMfit"><option value="cover">Couvrir la zone</option><option value="contain">Tout montrer</option><option value="stretch">Étirer</option></select></label>
+      <div class="row"><button id="bSound" title="Le son sort de la fenêtre projecteur si elle est ouverte, sinon de celle-ci">🔇 Son coupé</button></div>
+    </div>
+    <input type="file" id="fMedia" accept="video/*,image/*" hidden>
     <label><span>Couleurs</span>
       <select id="cPal"><option value="nature">Naturel</option><option value="neon">Néon</option><option value="mono">Blanc pur</option></select></label>
     <label><span>Quantité</span><input id="cDens" type="range" min="0.2" max="2.5" step="0.05"></label>
@@ -128,6 +136,7 @@
     Glisse les <b>ronds</b> sur les coins de chaque surface, le <b>✥</b> déplace la zone entière.<br>
     Choisis une <b>grille</b> pour ajouter des points jaunes : ils changent la forme de la zone.
     En image <b>déformée</b> l'animation épouse la forme ; en image <b>découpée</b> elle garde ses proportions.<br>
+    <b>🎞️ Média</b> : projette ta vidéo, ton image ou la caméra ; « Vitesse » règle la lecture, « Taille » zoome.<br>
     <kbd>Flèches</kbd> déplacent le coin sélectionné au pixel près, ou toute la zone si aucun coin n'est choisi (<kbd>Maj</kbd> = ×10).<br>
     <kbd>Tab</kbd> passe au coin suivant.<br>
     <kbd>E</kbd> ou <b>double-clic</b> sur le fond : afficher / masquer l'interface.<br>
@@ -1086,8 +1095,118 @@ class Solar {
   }
 }
 
-const ANIMS = { birds: Birds, fish: Fish, flowers: Flowers, butterflies: Butterflies, jelly: Jelly, fireflies: Fireflies, petals: Petals, tree: Tree, solar: Solar };
-const NAMES = { birds: "Oiseaux", fish: "Poissons", flowers: "Fleurs", butterflies: "Papillons", jelly: "Méduses", fireflies: "Lucioles", petals: "Pétales", tree: "Sapin", solar: "Système solaire" };
+/* ---------------- Médias : stockage ----------------
+   Les fichiers choisis sont gardés dans IndexedDB (le localStorage est trop petit pour une vidéo).
+   La fenêtre de sortie ne lit pas IndexedDB : elle demande chaque fichier au contrôle par message. */
+const MEDIA = new Map();   // id → { id, name, type, blob, url? }
+let mediaDBp = null;
+function mediaDB() {
+  if (!mediaDBp) mediaDBp = new Promise((res, rej) => {
+    const r = indexedDB.open("mapping-vivant-media", 1);
+    r.onupgradeneeded = () => r.result.createObjectStore("media", { keyPath: "id" });
+    r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
+  });
+  return mediaDBp;
+}
+const idb = (mode, fn) => mediaDB().then(db => new Promise((res, rej) => {
+  const r = fn(db.transaction("media", mode).objectStore("media"));
+  r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
+}));
+async function mediaGet(id) {
+  if (MEDIA.has(id)) return MEDIA.get(id);
+  try { const r = await idb("readonly", s => s.get(id)); if (r) MEDIA.set(id, r); return r || null; } catch (e) { return null; }
+}
+async function mediaPut(rec) {   // true si le fichier est mémorisé dans le navigateur
+  MEDIA.set(rec.id, rec);
+  try { await idb("readwrite", s => s.put({ id: rec.id, name: rec.name, type: rec.type, blob: rec.blob })); return true; } catch (e) { return false; }
+}
+async function mediaGC() {   // supprime les fichiers qu'aucune zone n'utilise plus
+  try {
+    const used = new Set(zones.map(z => z.media));
+    for (const k of await idb("readonly", s => s.getAllKeys())) if (!used.has(k)) await idb("readwrite", s => s.delete(k));
+  } catch (e) {}
+}
+
+/* ---------------- Zone « Média » : vidéo, image ou caméra ---------------- */
+class Media {
+  constructor(z) { this.z = z; this.src = undefined; this.el = null; this.stream = null; this.state = "empty"; this.asked = 0; }
+  dispose() {
+    if (this.el && this.el.tagName === "VIDEO") { this.el.pause(); this.el.removeAttribute("src"); this.el.srcObject = null; }
+    if (this.stream) this.stream.getTracks().forEach(t => t.stop());
+    this.el = null; this.stream = null;
+  }
+  load() {
+    const id = this.z.media;
+    this.dispose(); this.src = id; this.state = id ? "loading" : "empty"; this.asked = 0;
+    if (!id) return;
+    if (id === "camera") {
+      if (!navigator.mediaDevices?.getUserMedia) { this.state = "nocam"; return; }
+      navigator.mediaDevices.getUserMedia({ video: { width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false }).then(s => {
+        if (this.src !== id) { s.getTracks().forEach(t => t.stop()); return; }
+        const v = document.createElement("video"); v.muted = true; v.playsInline = true; v.srcObject = s;
+        v.play().catch(() => {});
+        this.stream = s; this.el = v; this.state = "ready";
+      }).catch(() => { if (this.src === id) this.state = "nocam"; });
+      return;
+    }
+    if (MEDIA.has(id)) this.attach(MEDIA.get(id));
+    else if (ROLE === "control") mediaGet(id).then(r => { if (this.src !== id) return; if (r) this.attach(r); else this.state = "missing"; });
+  }
+  attach(rec) {
+    if (!rec.url) rec.url = URL.createObjectURL(rec.blob);
+    const id = rec.id;
+    if ((rec.type || "").startsWith("image/")) {
+      const im = new Image();
+      im.onload = () => { if (this.src === id) { this.el = im; this.state = "ready"; } };
+      im.onerror = () => { if (this.src === id) this.state = "bad"; };
+      im.src = rec.url;
+    } else {
+      const v = document.createElement("video");
+      v.loop = true; v.muted = true; v.playsInline = true; v.preload = "auto";
+      v.onloadeddata = () => { if (this.src === id) { this.el = v; this.state = "ready"; } };
+      v.onerror = () => { if (this.src === id) this.state = "bad"; };
+      v.src = rec.url; v.play().catch(() => {});
+    }
+  }
+  update() {}
+  draw(g, w, h) {
+    const z = this.z;
+    if (z.media !== this.src) this.load();
+    if (this.state === "loading" && ROLE === "output") {   // la sortie attend le fichier du contrôle
+      if (MEDIA.has(this.src)) this.attach(MEDIA.get(this.src));
+      else if (Date.now() - this.asked > 3000) { this.asked = Date.now(); send({ type: "needMedia", id: this.src }); }
+    }
+    const el = this.el;
+    if (this.state !== "ready" || !el) { this.placeholder(g, w, h); return; }
+    if (el.tagName === "VIDEO" && !this.stream) {
+      el.playbackRate = clamp(z.speed, .25, 4);
+      // le son ne sort que d'une fenêtre : la sortie si elle est ouverte, sinon le contrôle
+      const ua = navigator.userActivation;
+      el.muted = !(z.sound && (ROLE === "output" || !linked) && (!ua || ua.hasBeenActive));
+      if (paused && !el.paused) el.pause();
+      else if (!paused && el.paused) el.play().catch(() => {});
+    }
+    const iw = el.videoWidth || el.naturalWidth, ih = el.videoHeight || el.naturalHeight;
+    if (!iw || !ih) return;
+    let sx, sy;
+    if (z.mfit === "stretch") { sx = w / iw; sy = h / ih; }
+    else { const s = z.mfit === "contain" ? Math.min(w / iw, h / ih) : Math.max(w / iw, h / ih); sx = sy = s; }
+    const dw = iw * sx * z.size, dh = ih * sy * z.size;   // « Taille » sert de zoom
+    g.drawImage(el, (w - dw) / 2, (h - dh) / 2, dw, dh);
+  }
+  placeholder(g, w, h) {
+    if (document.body.classList.contains("show")) return;   // rien de projeté pendant le spectacle
+    const msg = { empty: "🎞️ Choisis une vidéo ou une image", loading: "Chargement du média…", nocam: "📷 Caméra indisponible ou refusée",
+      bad: "Format non lu par ce navigateur", missing: `Média introuvable ici : ${this.z.mname || "?"}` }[this.state] || "";
+    g.fillStyle = "rgba(255,255,255,.05)"; g.fillRect(0, 0, w, h);
+    g.strokeStyle = "rgba(255,255,255,.3)"; g.lineWidth = 2; g.setLineDash([10, 8]); g.strokeRect(4, 4, w - 8, h - 8); g.setLineDash([]);
+    g.fillStyle = "rgba(255,255,255,.75)"; g.font = `${clamp(Math.min(w, h) * .06, 12, 28)}px system-ui`;
+    g.textAlign = "center"; g.textBaseline = "middle"; g.fillText(msg, w / 2, h / 2, w - 20);
+  }
+}
+
+const ANIMS = { birds: Birds, fish: Fish, flowers: Flowers, butterflies: Butterflies, jelly: Jelly, fireflies: Fireflies, petals: Petals, tree: Tree, solar: Solar, media: Media };
+const NAMES = { birds: "Oiseaux", fish: "Poissons", flowers: "Fleurs", butterflies: "Papillons", jelly: "Méduses", fireflies: "Lucioles", petals: "Pétales", tree: "Sapin", solar: "Système solaire", media: "Média" };
 
 /* ---------------- Homographie (CSS matrix3d) ---------------- */
 function adj(m) { return [m[4]*m[8]-m[5]*m[7], m[2]*m[7]-m[1]*m[8], m[1]*m[5]-m[2]*m[4], m[5]*m[6]-m[3]*m[8], m[0]*m[8]-m[2]*m[6], m[2]*m[3]-m[0]*m[5], m[3]*m[7]-m[4]*m[6], m[1]*m[6]-m[0]*m[7], m[0]*m[4]-m[1]*m[3]]; }
@@ -1119,7 +1238,7 @@ function fitStage() {
 fitStage();
 const KEY = "mapping-vivant-v1";
 // Propriétés d'une zone qui sont sauvegardées, exportées, dupliquées et envoyées à la sortie
-const ZKEYS = ["type", "pal", "dens", "speed", "size", "feather", "fit", "q", "warp"];
+const ZKEYS = ["type", "pal", "dens", "speed", "size", "feather", "fit", "q", "warp", "media", "mname", "mfit", "sound"];
 const zoneData = z => Object.fromEntries(ZKEYS.map(k => [k, z[k]]));
 const isPt = p => Array.isArray(p) && p.length === 2 && p.every(Number.isFinite);
 const validWarp = w => !!w && Number.isInteger(w.nx) && Number.isInteger(w.ny) && w.nx >= 2 && w.nx <= 6 && w.ny >= 2 && w.ny <= 6 &&
@@ -1246,11 +1365,15 @@ function compose() {
 const SVGNS = "http://www.w3.org/2000/svg";
 function makeZone(o) {
   const z = Object.assign({ id: uid++, type: "birds", pal: "nature", dens: 1, speed: 1, size: 1, feather: .08, fit: "warp",
+    media: null, mname: "", mfit: "cover", sound: false,
     q: [[.3, .3], [.7, .3], [.7, .7], [.3, .7]] }, o);
   z.q = z.q.map(p => p.slice());
   z.warp = validWarp(o.warp) ? cloneWarp(o.warp) : flatWarp(2, 2);
   for (const [k, v] of [["dens", 1], ["speed", 1], ["size", 1], ["feather", .08]]) if (!Number.isFinite(z[k])) z[k] = v;
   if (z.fit !== "cut") z.fit = "warp";
+  if (!["cover", "contain", "stretch"].includes(z.mfit)) z.mfit = "cover";
+  if (typeof z.media !== "string") z.media = null;
+  z.mname = String(z.mname || ""); z.sound = !!z.sound;
   z.cv = document.createElement("canvas"); z.cv.className = "zone";
   if (!GL) stage.appendChild(z.cv);
   z.g = z.cv.getContext("2d");
@@ -1272,13 +1395,14 @@ function makeZone(o) {
   return z;
 }
 function removeZone(z) {
+  z.anim.dispose?.();
   z.cv.remove(); z.handles.forEach(h => h.remove()); z.pts.forEach(p => p.el.remove());
   z.poly.remove(); z.mesh.remove(); z.label.remove();
   if (GL && z.tex) { GL.g.deleteTexture(z.tex); GL.g.deleteBuffer(z.vbo); }
   zones = zones.filter(o => o !== z);
   if (sel === z) select(zones[zones.length - 1] || null);
 }
-function setType(z, type) { z.type = type; z.anim = new ANIMS[type](z); z.t = 0; }
+function setType(z, type) { z.anim?.dispose?.(); z.type = type; z.anim = new ANIMS[type](z); z.t = 0; }
 function px(z) { const W = VW, H = VH; return z.q.map(([x, y]) => [x * W, y * H]); }
 const fmt = p => p[0].toFixed(1) + "," + p[1].toFixed(1);
 function layout(z) {
@@ -1368,19 +1492,51 @@ addEventListener("pointercancel", endDrag);
 
 /* ---------------- Panneau ---------------- */
 const $ = id => document.getElementById(id);
-const ctl = { type: $("cType"), pal: $("cPal"), dens: $("cDens"), speed: $("cSpeed"), size: $("cSize"), feather: $("cFeather"), fit: $("cFit") };
+const ctl = { type: $("cType"), pal: $("cPal"), dens: $("cDens"), speed: $("cSpeed"), size: $("cSize"), feather: $("cFeather"), fit: $("cFit"), mfit: $("cMfit") };
 function select(z) {
   sel = z; selCorner = -1; selPt = null;
   $("zoneCtl").style.opacity = z ? 1 : .35; $("zoneCtl").style.pointerEvents = z ? "" : "none";
   if (z) { for (const k in ctl) ctl[k].value = z[k]; $("cWarp").value = z.warp.nx; }
+  mediaUI();
   layoutAll();
 }
 document.querySelectorAll("[data-add]").forEach(b => b.onclick = () => {
   const n = zones.length, ox = (n % 4) * .05, oy = (n % 3) * .05;
   const z = makeZone({ type: b.dataset.add, q: [[.3 + ox, .25 + oy], [.62 + ox, .25 + oy], [.62 + ox, .62 + oy], [.3 + ox, .62 + oy]] });
   select(z); save();
+  if (z.type === "media") pickMedia();
 });
-ctl.type.onchange = () => { if (sel) { setType(sel, ctl.type.value); layout(sel); save(); } };
+ctl.type.onchange = () => { if (sel) { setType(sel, ctl.type.value); layout(sel); mediaUI(); save(); } };
+/* --- zone Média --- */
+let pickFor = null;
+function pickMedia() { if (sel) { pickFor = sel; $("fMedia").click(); } }
+function mediaUI() {
+  const m = !!sel && sel.type === "media";
+  $("mediaCtl").style.display = m ? "" : "none";
+  ctl.pal.closest("label").style.display = m ? "none" : "";
+  ctl.dens.closest("label").style.display = m ? "none" : "";
+  if (!m) return;
+  $("mName").textContent = sel.media === "camera" ? "Source : caméra" : sel.media ? "Fichier : " + (sel.mname || "?") : "Aucun média choisi";
+  $("bCam").classList.toggle("on", sel.media === "camera");
+  $("bSound").textContent = sel.sound ? "🔊 Son activé" : "🔇 Son coupé";
+  $("bSound").classList.toggle("on", sel.sound);
+}
+$("bPick").onclick = pickMedia;
+$("bCam").onclick = () => { if (sel) { sel.media = "camera"; sel.mname = ""; mediaUI(); save(); } };
+$("bSound").onclick = () => { if (sel) { sel.sound = !sel.sound; mediaUI(); save(); } };
+ctl.mfit.onchange = () => { if (sel) { sel.mfit = ctl.mfit.value; save(); } };
+$("fMedia").onchange = async e => {
+  const f = e.target.files[0], z = pickFor; e.target.value = ""; pickFor = null;
+  if (!f || !z || !zones.includes(z)) return;
+  if (!/^(video|image)\//.test(f.type)) { toast("Choisis une vidéo ou une image"); return; }
+  const id = "m" + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+  const kept = await mediaPut({ id, name: f.name, type: f.type, blob: f });
+  if (z.type !== "media") setType(z, "media");
+  z.media = id; z.mname = f.name;
+  if (z === sel) { ctl.type.value = "media"; mediaUI(); }
+  layout(z); save();
+  toast(kept ? `Média chargé : ${f.name}` : "Média chargé, mais il ne sera pas mémorisé dans ce navigateur");
+};
 // Palette et taille : on modifie les éléments existants au lieu de relancer l'animation
 ctl.pal.onchange = () => { if (sel) { sel.pal = ctl.pal.value; sel.anim.recolor?.(); save(); } };
 for (const k of ["dens", "speed", "size", "feather"]) ctl[k].oninput = () => {
@@ -1441,7 +1597,8 @@ function exportConfig() {
   a.download = `mapping-vivant-${new Date().toISOString().slice(0, 10)}.json`;
   document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 2000);
-  toast("Calage exporté");
+  const files = zones.some(z => z.media && z.media !== "camera");
+  toast(files ? "Calage exporté (les vidéos et images ne sont pas incluses : garde-les à côté)" : "Calage exporté");
 }
 function importConfig(data) {
   if (!data || data.app !== "mapping-vivant" || !Array.isArray(data.zones)) throw new Error("format inconnu");
@@ -1527,7 +1684,7 @@ function defaults() {
   makeZone({ type: "fish",    q: [[.06, .52], [.46, .54], [.44, .94], [.05, .92]] });
   makeZone({ type: "flowers", q: [[.52, .5],  [.96, .48], [.95, .94], [.53, .95]] });
 }
-if (ROLE === "control") { if (!load()) defaults(); select(zones[0] || null); }
+if (ROLE === "control") { if (!load()) defaults(); select(zones[0] || null); mediaGC(); }
 
 /* ---------------- Lutin de Noël ---------------- */
 const fx = document.getElementById("fx"), fg = fx.getContext("2d");
@@ -1876,7 +2033,10 @@ function receive(m, src) {
       if (!was) toast("Sortie projecteur connectée");
       if (!was || !m.beat) lastSent = "";   // force l'envoi de l'état complet
     } else if (m.type === "bye") unlink();
+    else if (m.type === "needMedia" && typeof m.id === "string")
+      mediaGet(m.id).then(r => r && send({ type: "media", id: r.id, name: r.name, mime: r.type, blob: r.blob }));
   } else if (m.type === "state") applyState(m);
+  else if (m.type === "media" && m.blob instanceof Blob && !MEDIA.has(m.id)) MEDIA.set(m.id, { id: m.id, name: m.name, type: m.mime || m.blob.type, blob: m.blob });
 }
 addEventListener("message", e => receive(e.data, e.source));
 if (bc) bc.onmessage = e => receive(e.data, null);
@@ -1960,6 +2120,7 @@ function applyState(m) {
         if (z.size !== o.size) { z.anim.rescale?.(o.size / z.size); z.size = o.size; }
       }
       z.dens = o.dens; z.speed = o.speed; z.feather = o.feather; z.fit = o.fit || "warp"; z.q = o.q.map(p => p.slice());
+      z.media = o.media ?? null; z.mname = o.mname || ""; z.mfit = o.mfit || "cover"; z.sound = !!o.sound;
       const W = o.warp || flatWarp(2, 2), rebuild = W.nx !== z.warp.nx || W.ny !== z.warp.ny;
       z.warp = cloneWarp(W);
       if (rebuild) buildPtHandles(z);
