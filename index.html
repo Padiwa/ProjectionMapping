@@ -95,6 +95,7 @@ body.show { cursor: none; }
 .zpoly { fill: none; stroke: color-mix(in oklab, var(--color-handle) 50%, transparent); stroke-width: 1; stroke-dasharray: 6 5; }
 .zpoly.is-hidden { stroke-dasharray: 2 6; }
 .zpoly.is-sel { fill: color-mix(in oklab, var(--color-accent) 6%, transparent); stroke: var(--color-accent); stroke-width: 2; stroke-dasharray: none; }
+.zmesh.is-dim { stroke: color-mix(in oklab, var(--color-handle) 35%, transparent); stroke-dasharray: 4 4; }
 .zmesh { fill: none; stroke: color-mix(in oklab, var(--color-accent) 45%, transparent); stroke-width: 1; }
 .zlabel { fill: var(--color-ink-2); font: 13px var(--font-body); text-anchor: middle; }
 .zlabel.is-sel { fill: var(--color-accent); }
@@ -294,6 +295,8 @@ kbd { display: inline-block; min-width: 1.6em; padding: 0 var(--space-2xs); bord
         <button class="menu__item" type="button" data-add="solar">Système solaire</button>
         <hr class="menu__sep">
         <button class="menu__item" type="button" data-add="media">Média : vidéo, image ou caméra</button>
+        <hr class="menu__sep">
+        <button class="menu__item" type="button" data-add="cube">Cube : trois faces liées</button>
       </div>
       <ol id="zoneList" class="zlist" aria-labelledby="zonesTitle"></ol>
       <div id="zoneEmpty" class="empty" hidden>
@@ -309,7 +312,7 @@ kbd { display: inline-block; min-width: 1.6em; padding: 0 var(--space-2xs); bord
           <legend id="lgContent">Contenu</legend>
           <button id="zHide" class="btn btn--wide" type="button" aria-pressed="false" title="La zone garde sa place mais ne projette rien dans cette scène">Masquer dans cette scène</button>
           <label class="field"><span>Animation</span>
-            <select id="cType"><option value="birds">Oiseaux</option><option value="fish">Poissons</option><option value="flowers">Fleurs</option><option value="butterflies">Papillons</option><option value="jelly">Méduses</option><option value="fireflies">Lucioles</option><option value="petals">Pluie de pétales</option><option value="tree">Sapin illuminé</option><option value="solar">Système solaire</option><option value="media">Média</option></select></label>
+            <select id="cType"><option value="birds">Oiseaux</option><option value="fish">Poissons</option><option value="flowers">Fleurs</option><option value="butterflies">Papillons</option><option value="jelly">Méduses</option><option value="fireflies">Lucioles</option><option value="petals">Pluie de pétales</option><option value="tree">Sapin illuminé</option><option value="solar">Système solaire</option><option value="media">Média</option><optgroup id="cubeOpts" label="Effets de volume"><option value="cubeEdges" data-cube>Arêtes lumineuses</option><option value="cubeLight" data-cube>Lumière tournante</option><option value="cubeSeq" data-cube>Faces en séquence</option><option value="cubeWire" data-cube>Fil de fer</option><option value="cubeFlip" data-cube>Faces qui pivotent</option></optgroup></select></label>
           <div id="mediaCtl" class="media">
             <div class="duo"><button id="bPick" class="btn" type="button">Choisir un fichier…</button><button id="bCam" class="btn" type="button" aria-pressed="false">Caméra</button></div>
             <p id="mName" class="note"></p>
@@ -326,6 +329,7 @@ kbd { display: inline-block; min-width: 1.6em; padding: 0 var(--space-2xs); bord
 
         <fieldset class="group">
           <legend id="lgShape">Forme</legend>
+          <p id="cubeNote" class="note" hidden>Cale les sept sommets sur les coins du cube : les trois faces restent jointives. Le contenu passe d’une face à l’autre par les arêtes communes.</p>
           <label class="field"><span>Grille</span>
             <select id="cWarp"><option value="2">4 coins</option><option value="3">3 × 3 points</option><option value="4">4 × 4 points</option><option value="5">5 × 5 points</option><option value="6">6 × 6 points</option></select></label>
           <label class="field"><span>Image</span>
@@ -1469,8 +1473,154 @@ class Media {
   }
 }
 
-const ANIMS = { birds: Birds, fish: Fish, flowers: Flowers, butterflies: Butterflies, jelly: Jelly, fireflies: Fireflies, petals: Petals, tree: Tree, solar: Solar, media: Media };
-const NAMES = { birds: "Oiseaux", fish: "Poissons", flowers: "Fleurs", butterflies: "Papillons", jelly: "Méduses", fireflies: "Lucioles", petals: "Pétales", tree: "Sapin", solar: "Système solaire", media: "Média" };
+/* ---------------- Cube : trois faces liées ----------------
+   Sommets vus du projecteur : 0 arrière-haut, 1 gauche-haut, 2 droite-haut, 3 avant-haut,
+   4 gauche-bas, 5 droite-bas, 6 avant-bas. Le contenu est dessiné sur le patron déplié
+   (un carré de 2 × 2 faces) : dessus en haut à gauche, face gauche en bas à gauche,
+   face droite en bas à droite. Dessus et gauche se touchent par l'arête 1-3,
+   gauche et droite par l'arête 3-6 : ce qui franchit ces arêtes passe d'une face à l'autre. */
+const CUBE_V = [[.5, .22], [.36, .32], [.64, .32], [.5, .42], [.36, .66], [.64, .66], [.5, .76]];
+const CUBE_FACES = [
+  { k: "top", idx: [0, 2, 3, 1], rect: [0, 0, .5, .5] },
+  { k: "left", idx: [1, 3, 6, 4], rect: [0, .5, .5, .5] },
+  { k: "right", idx: [3, 2, 5, 6], rect: [.5, .5, .5, .5] }
+];
+const cubeNet = w => { const S = w / 2; return [{ k: "top", x: 0, y: 0, s: S }, { k: "left", x: 0, y: S, s: S }, { k: "right", x: S, y: S, s: S }]; };
+const CUBE_PAL = { nature: ["#ffd23f", "#ff8c42", "#fff1d0", "#ff5f6d"], neon: ["#29f0ff", "#ff3fd0", "#b4ff4f", "#7a6bff"], mono: ["#ffffff", "#e6e6e6"] };
+const cubeCols = z => CUBE_PAL[z.pal] || CUBE_PAL.nature;
+function perimPt(f, p, inset) {   // point du contour d'une face, p de 0 à 4 (un côté par unité)
+  const s = f.s - 2 * inset, x0 = f.x + inset, y0 = f.y + inset, side = Math.floor(p) % 4, r = p - Math.floor(p);
+  return side === 0 ? [x0 + r * s, y0] : side === 1 ? [x0 + s, y0 + r * s] : side === 2 ? [x0 + s - r * s, y0 + s] : [x0, y0 + s - r * s];
+}
+
+/* Arêtes lumineuses : des impulsions de lumière courent le long des arêtes */
+class CubeEdges {
+  constructor(z) { this.z = z; this.t = 0; }
+  update(dt) { this.t += dt * this.z.speed; }
+  draw(g, w) {
+    const F = cubeNet(w), S = F[0].s, cols = cubeCols(this.z);
+    const lw = Math.max(2, S * .022 * this.z.size), n = Math.max(1, Math.round(2 * this.z.dens));
+    F.forEach((f, fi) => {
+      g.globalAlpha = .22; g.strokeStyle = cols[fi % cols.length]; g.lineWidth = lw;
+      g.strokeRect(f.x + lw / 2, f.y + lw / 2, S - lw, S - lw);
+      for (let k = 0; k < n; k++) {
+        const p = (((this.t * .3 + k / n + fi / 3) % 1) + 1) % 1 * 4;
+        for (let j = 0; j < 16; j++) {
+          const pt = perimPt(f, ((p - j * .025) % 4 + 4) % 4, lw / 2);
+          g.globalAlpha = (1 - j / 16) * .95; g.fillStyle = cols[(fi + k) % cols.length];
+          g.beginPath(); g.arc(pt[0], pt[1], lw * (1.5 - j / 20), 0, TAU); g.fill();
+        }
+      }
+    });
+    g.globalAlpha = 1;
+  }
+}
+
+/* Lumière tournante : une lumière virtuelle tourne autour du cube, chaque face s'éclaire selon son orientation */
+class CubeLight {
+  constructor(z) { this.z = z; this.t = rand(0, TAU); }
+  update(dt) { this.t += dt * .5 * this.z.speed; }
+  draw(g, w) {
+    const F = cubeNet(w), S = F[0].s, pal = this.z.pal;
+    const az = this.t, el = .5 + .3 * Math.sin(this.t * .37);
+    const L = [Math.cos(az) * Math.cos(el), Math.sin(el), Math.sin(az) * Math.cos(el)];
+    const N = { top: [0, 1, 0], left: [-Math.SQRT1_2, 0, Math.SQRT1_2], right: [Math.SQRT1_2, 0, Math.SQRT1_2] };
+    const hue = { top: 0, left: 120, right: 240 };
+    F.forEach(f => {
+      const n = N[f.k], d = Math.max(0, n[0] * L[0] + n[1] * L[1] + n[2] * L[2]);
+      const b = (.06 + .94 * Math.pow(d, 1.3)) * Math.min(1, .5 + .5 * this.z.dens);
+      const base = pal === "neon" ? hsl2hex(((this.t * 30 + hue[f.k]) % 360 + 360) % 360, 1, .55) : pal === "mono" ? "#ffffff" : "#ffd9a0";
+      const gr = g.createLinearGradient(f.x, f.y, f.x + S, f.y + S);
+      gr.addColorStop(0, hexA(base, b)); gr.addColorStop(1, hexA(base, b * .55));
+      g.fillStyle = gr; g.fillRect(f.x, f.y, S, S);
+    });
+  }
+}
+
+/* Faces en séquence : les faces s'allument tour à tour, puis ensemble, puis en sens inverse */
+class CubeSeq {
+  constructor(z) { this.z = z; this.t = 0; }
+  update(dt) { this.t += dt * this.z.speed; }
+  draw(g, w) {
+    const F = cubeNet(w), S = F[0].s, cols = cubeCols(this.z);
+    const beat = this.t * 1.6, step = Math.floor(beat), fr = beat - step, cycle = step % 8;
+    F.forEach((f, i) => {
+      const on = cycle < 3 ? cycle === i : cycle === 3 || cycle === 7 ? true : 6 - cycle === i;
+      if (!on) return;
+      g.globalAlpha = cycle === 7 ? 1 - fr : Math.sin(Math.PI * Math.min(1, fr * 1.15));
+      g.fillStyle = cols[(step + i) % cols.length]; g.fillRect(f.x, f.y, S, S);
+    });
+    g.globalAlpha = 1;
+  }
+}
+
+/* Fil de fer : une grille sur chaque face et une bande de lumière qui balaie le cube d'arrière en avant puis de haut en bas */
+class CubeWire {
+  constructor(z) { this.z = z; this.t = 0; }
+  update(dt) { this.t += dt * this.z.speed; }
+  draw(g, w) {
+    const F = cubeNet(w), S = F[0].s, cols = cubeCols(this.z);
+    const n = Math.max(2, Math.round(6 * this.z.dens)), lw = Math.max(1, S * .006 * this.z.size);
+    g.strokeStyle = cols[0]; g.lineWidth = lw; g.globalAlpha = .4;
+    g.beginPath();
+    for (const f of F) for (let i = 0; i <= n; i++) {
+      const o = i / n * S;
+      g.moveTo(f.x + o, f.y); g.lineTo(f.x + o, f.y + S);
+      g.moveTo(f.x, f.y + o); g.lineTo(f.x + S, f.y + o);
+    }
+    g.stroke();
+    // la bande parcourt le patron de y = 0 (arrière du dessus) à y = 2S (bas des faces) : continue aux arêtes
+    const Y = (this.t * .22 % 1) * 2 * S, hb = S * .06 * this.z.size;
+    for (const f of F) {
+      const y0 = Math.max(f.y, Y - hb), y1 = Math.min(f.y + S, Y + hb);
+      if (y1 <= y0) continue;
+      const gr = g.createLinearGradient(0, Y - hb, 0, Y + hb);
+      gr.addColorStop(0, hexA(cols[1 % cols.length], 0)); gr.addColorStop(.5, hexA(cols[1 % cols.length], .95)); gr.addColorStop(1, hexA(cols[1 % cols.length], 0));
+      g.globalAlpha = 1; g.fillStyle = gr; g.fillRect(f.x, y0, S, y1 - y0);
+    }
+    g.globalAlpha = 1;
+  }
+}
+
+/* Faces qui pivotent : chaque face semble tourner sur elle-même et change de couleur */
+class CubeFlip {
+  constructor(z) { this.z = z; this.t = 0; }
+  update(dt) { this.t += dt * this.z.speed; }
+  draw(g, w) {
+    const F = cubeNet(w), S = F[0].s, cols = cubeCols(this.z);
+    F.forEach((f, i) => {
+      const local = this.t / 2.5 + i * .33, k = Math.floor(local), fr = local - k;
+      const flip = fr < .75 ? 0 : (fr - .75) / .25, sc = Math.abs(Math.cos(flip * Math.PI));
+      const c = (k + (flip > .5 ? 1 : 0) + i) % cols.length;
+      g.save(); g.translate(f.x + S / 2, f.y + S / 2);
+      if (i === 0) g.scale(1, sc); else g.scale(sc, 1);
+      g.globalAlpha = .9; g.fillStyle = cols[c]; g.fillRect(-S / 2, -S / 2, S, S);
+      g.globalAlpha = 1; g.strokeStyle = cols[(c + 1) % cols.length]; g.lineWidth = Math.max(2, S * .03 * this.z.size);
+      const m = S * (.18 + .12 * Math.sin(this.t * 1.3 + i)); g.strokeRect(-S / 2 + m, -S / 2 + m, S - 2 * m, S - 2 * m);
+      g.restore();
+    });
+  }
+}
+
+/* Mire d'une face du cube (calage) */
+function gridFace(g, w, h, label) {
+  g.strokeStyle = "#fff"; g.lineWidth = 1; g.globalAlpha = .8;
+  const n = 8;
+  for (let i = 0; i <= n; i++) {
+    g.beginPath(); g.moveTo(i * w / n, 0); g.lineTo(i * w / n, h); g.stroke();
+    g.beginPath(); g.moveTo(0, i * h / n); g.lineTo(w, i * h / n); g.stroke();
+  }
+  g.strokeStyle = "#ffcf4a"; g.lineWidth = 4; g.strokeRect(2, 2, w - 4, h - 4);
+  g.beginPath(); g.arc(w / 2, h / 2, Math.min(w, h) * .25, 0, TAU); g.stroke();
+  g.fillStyle = "#ffcf4a"; g.font = `${Math.max(14, h * .07)}px system-ui`; g.textAlign = "center"; g.textBaseline = "middle";
+  g.fillText(label, w / 2, h / 2);
+  g.font = `${Math.max(12, h * .045)}px system-ui`;
+  g.fillText("haut", w / 2, h * .07); g.fillText("bas", w / 2, h * .93);
+  g.globalAlpha = 1;
+}
+
+const ANIMS = { birds: Birds, fish: Fish, flowers: Flowers, butterflies: Butterflies, jelly: Jelly, fireflies: Fireflies, petals: Petals, tree: Tree, solar: Solar, media: Media, cubeEdges: CubeEdges, cubeLight: CubeLight, cubeSeq: CubeSeq, cubeWire: CubeWire, cubeFlip: CubeFlip };
+const NAMES = { birds: "Oiseaux", fish: "Poissons", flowers: "Fleurs", butterflies: "Papillons", jelly: "Méduses", fireflies: "Lucioles", petals: "Pétales", tree: "Sapin", solar: "Système solaire", media: "Média", cubeEdges: "Arêtes lumineuses", cubeLight: "Lumière tournante", cubeSeq: "Faces en séquence", cubeWire: "Fil de fer", cubeFlip: "Faces qui pivotent" };
 
 /* ---------------- Homographie (CSS matrix3d) ---------------- */
 function adj(m) { return [m[4]*m[8]-m[5]*m[7], m[2]*m[7]-m[1]*m[8], m[1]*m[5]-m[2]*m[4], m[5]*m[6]-m[3]*m[8], m[0]*m[8]-m[2]*m[6], m[2]*m[3]-m[0]*m[5], m[3]*m[7]-m[4]*m[6], m[1]*m[6]-m[0]*m[7], m[0]*m[4]-m[1]*m[3]]; }
@@ -1509,12 +1659,13 @@ function fitStage() {
 fitStage();
 const KEY = "mapping-vivant-v1";
 // Propriétés d'une zone qui sont sauvegardées, exportées, dupliquées et envoyées à la sortie
-const ZKEYS = ["type", "pal", "dens", "speed", "size", "feather", "fit", "q", "warp", "media", "mname", "mfit", "sound", "name", "hidden", "looks"];
+const ZKEYS = ["type", "pal", "dens", "speed", "size", "feather", "fit", "q", "warp", "media", "mname", "mfit", "sound", "name", "hidden", "looks", "kind", "v"];
 const zoneData = z => Object.fromEntries(ZKEYS.map(k => [k, z[k]]));
 const isPt = p => Array.isArray(p) && p.length === 2 && p.every(Number.isFinite);
 const validWarp = w => !!w && Number.isInteger(w.nx) && Number.isInteger(w.ny) && w.nx >= 2 && w.nx <= 6 && w.ny >= 2 && w.ny <= 6 &&
   Array.isArray(w.d) && w.d.length === w.ny && w.d.every(r => Array.isArray(r) && r.length === w.nx && r.every(isPt));
-const validZone = o => !!o && !!ANIMS[o.type] && Array.isArray(o.q) && o.q.length === 4 && o.q.every(isPt);
+const validCube = o => Array.isArray(o.v) && o.v.length === 7 && o.v.every(isPt);
+const validZone = o => !!o && !!ANIMS[o.type] && Array.isArray(o.q) && o.q.length === 4 && o.q.every(isPt) && (o.kind !== "cube" || validCube(o));
 let zones = [], sel = null, selCorner = -1, selPt = null, grid = false, paused = false;
 const DPR = Math.min(window.devicePixelRatio || 1, 2);
 let uid = 1;
@@ -1595,7 +1746,7 @@ const GL = (() => {
       uRes: g.getUniformLocation(pr, "res"), uFs: g.getUniformLocation(pr, "fs"), uFe: g.getUniformLocation(pr, "fe"), uA: g.getUniformLocation(pr, "ua") };
   } catch (e) { console.warn("WebGL indisponible : déformation limitée aux 4 coins.", e); return null; }
 })();
-if (!GL) glc.remove();
+if (!GL) { glc.remove(); document.querySelector('[data-add="cube"]').hidden = true; }
 function compose() {
   const { g, aP, aT, aG, uRes, uFs, uFe, uA, n } = GL;
   const newTex = () => {
@@ -1614,6 +1765,39 @@ function compose() {
   for (const z of zones) {
     const a = grid ? 1 : z.alpha;
     if (a <= 0 && (grid || !z.ghosts.length)) continue;   // zone masquée dans cette scène
+    if (z.kind === "cube") {
+      if (!z.cvbos) { z.cvbos = [0, 1, 2].map(() => g.createBuffer()); z.meshDirty = true; }
+      if (z.meshDirty) {
+        z.faces.forEach((f, fi) => {
+          const arr = new Float32Array((MESH + 1) * (MESH + 1) * 6);
+          let k = 0;
+          for (let j = 0; j <= MESH; j++) for (let i = 0; i <= MESH; i++) {
+            const u = i / MESH, v = j / MESH, r = mv(f.H, [u, v, 1]);
+            arr[k++] = r[0] / r[2] * VW; arr[k++] = r[1] / r[2] * VH;
+            arr[k++] = f.rect[0] + u * f.rect[2]; arr[k++] = f.rect[1] + v * f.rect[3];
+            arr[k++] = u; arr[k++] = v;
+          }
+          g.bindBuffer(g.ARRAY_BUFFER, z.cvbos[fi]); g.bufferData(g.ARRAY_BUFFER, arr, g.DYNAMIC_DRAW);
+        });
+        z.meshDirty = false;
+      }
+      g.uniform2f(uFs, 1, 1); g.uniform1f(uFe, 0);   // arêtes franches : pas de bords doux
+      const layers = (grid ? [] : z.ghosts.map(gh => [gh, gh.a])).concat(a > 0 ? [[z, a]] : []);
+      for (const [L, al] of layers) {
+        if (!L.tex) L.tex = newTex();
+        g.bindTexture(g.TEXTURE_2D, L.tex);
+        g.texImage2D(g.TEXTURE_2D, 0, g.RGBA, g.RGBA, g.UNSIGNED_BYTE, L.cv);   // envoyée une fois pour les trois faces
+        g.uniform1f(uA, al);
+        for (const b of z.cvbos) {
+          g.bindBuffer(g.ARRAY_BUFFER, b);
+          g.enableVertexAttribArray(aP); g.vertexAttribPointer(aP, 2, g.FLOAT, false, 24, 0);
+          g.enableVertexAttribArray(aT); g.vertexAttribPointer(aT, 2, g.FLOAT, false, 24, 8);
+          g.enableVertexAttribArray(aG); g.vertexAttribPointer(aG, 2, g.FLOAT, false, 24, 16);
+          g.drawElements(g.TRIANGLES, n, g.UNSIGNED_SHORT, 0);
+        }
+      }
+      continue;
+    }
     if (!z.tex) z.tex = newTex();
     if (!z.vbo) { z.vbo = g.createBuffer(); z.meshDirty = true; }
     g.bindBuffer(g.ARRAY_BUFFER, z.vbo);
@@ -1647,7 +1831,9 @@ function makeZone(o) {
     media: null, mname: "", mfit: "cover", sound: false,
     q: [[.3, .3], [.7, .3], [.7, .7], [.3, .7]] }, o);
   z.q = z.q.map(p => p.slice());
-  z.warp = validWarp(o.warp) ? cloneWarp(o.warp) : flatWarp(2, 2);
+  z.kind = o.kind === "cube" && validCube(o) ? "cube" : "flat";
+  if (z.kind === "cube") z.v = o.v.map(p => p.slice()); else delete z.v;
+  z.warp = z.kind === "flat" && validWarp(o.warp) ? cloneWarp(o.warp) : flatWarp(2, 2);
   for (const [k, v] of [["dens", 1], ["speed", 1], ["size", 1], ["feather", .08]]) if (!Number.isFinite(z[k])) z[k] = v;
   if (z.fit !== "cut") z.fit = "warp";
   if (!["cover", "contain", "stretch"].includes(z.mfit)) z.mfit = "cover";
@@ -1659,9 +1845,10 @@ function makeZone(o) {
   z.g = z.cv.getContext("2d");
   z.anim = new ANIMS[z.type](z); z.t = 0;
   z.handles = [];
-  for (let i = 0; i < 5; i++) {
-    const hd = document.createElement("div"); hd.className = "handle" + (i === 4 ? " move" : "");
-    if (i === 4) hd.textContent = "✥";
+  const nC = z.kind === "cube" ? 7 : 4;   // coins (ou sommets du cube), puis la poignée ✥
+  for (let i = 0; i <= nC; i++) {
+    const hd = document.createElement("div"); hd.className = "handle" + (i === nC ? " move" : "");
+    if (i === nC) hd.textContent = "✥";
     overlay.appendChild(hd); z.handles.push(hd);
     hd.addEventListener("pointerdown", e => startDrag(e, z, i));
   }
@@ -1678,14 +1865,45 @@ function removeZone(z) {
   z.anim.dispose?.(); z.ghosts.slice().forEach(gh => dropGhost(z, gh));
   z.cv.remove(); z.handles.forEach(h => h.remove()); z.pts.forEach(p => p.el.remove());
   z.poly.remove(); z.mesh.remove(); z.label.remove();
-  if (GL && z.tex) { GL.g.deleteTexture(z.tex); GL.g.deleteBuffer(z.vbo); }
+  if (GL && z.tex) { GL.g.deleteTexture(z.tex); if (z.vbo) GL.g.deleteBuffer(z.vbo); }
+  if (GL && z.cvbos) z.cvbos.forEach(b => GL.g.deleteBuffer(b));
   zones = zones.filter(o => o !== z);
   if (sel === z) select(zones[zones.length - 1] || null);
 }
 function setType(z, type) { z.anim?.dispose?.(); z.type = type; z.anim = new ANIMS[type](z); z.t = 0; }
 function px(z) { const W = VW, H = VH; return z.q.map(([x, y]) => [x * W, y * H]); }
 const fmt = p => p[0].toFixed(1) + "," + p[1].toFixed(1);
+function layoutCube(z) {
+  const P = z.v.map(([x, y]) => [x * VW, y * VH]), S_ = z === sel;
+  z.faces = CUBE_FACES.map(f => ({ k: f.k, rect: f.rect, H: homog(f.idx.map(k => z.v[k])) }));
+  const d = (a, b) => Math.hypot(P[a][0] - P[b][0], P[a][1] - P[b][1]);
+  const edges = [[0, 2], [2, 3], [3, 1], [1, 0], [1, 4], [4, 6], [6, 3], [2, 5], [5, 6]];
+  const S = clamp(Math.round(edges.reduce((s, [a, b]) => s + d(a, b), 0) / edges.length), 20, 1200), w = 2 * S;
+  if (z.w !== w || z.h !== w) {   // le canevas est le patron déplié : 2 × 2 faces
+    z.w = z.h = w;
+    z.cv.width = z.cv.height = Math.round(w * DPR);
+    z.cv.style.width = z.cv.style.height = w + "px";
+  }
+  z.sw = z.sh = S;
+  const xs = z.v.map(p => p[0]), ys = z.v.map(p => p[1]);
+  const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+  z.q = [[x0, y0], [x1, y0], [x1, y1], [x0, y1]]; z.H = homog(z.q);
+  if (GL) z.meshDirty = true;
+  z.poly.setAttribute("points", [0, 2, 5, 6, 4, 1].map(k => fmt(P[k])).join(" "));
+  z.poly.setAttribute("class", (S_ ? "zpoly is-sel" : "zpoly") + (z.hidden ? " is-hidden" : ""));
+  z.mesh.setAttribute("d", [[1, 3], [3, 2], [3, 6]].map(([a, b]) => `M${P[a][0].toFixed(1)} ${P[a][1].toFixed(1)}L${P[b][0].toFixed(1)} ${P[b][1].toFixed(1)}`).join(""));
+  z.mesh.setAttribute("class", S_ ? "zmesh" : "zmesh is-dim");
+  const top = [0, 2, 3, 1].reduce((s, k) => [s[0] + P[k][0] / 4, s[1] + P[k][1] / 4], [0, 0]);   // ✥ au milieu du dessus
+  z.handles.forEach((hd, i) => {
+    const p = i < 7 ? P[i] : top;
+    hd.style.left = p[0] + "px"; hd.style.top = p[1] + "px";
+    hd.classList.toggle("sel", S_ && i === selCorner);
+  });
+  z.label.setAttribute("x", P[6][0]); z.label.setAttribute("y", P[6][1] + 32);
+  z.label.setAttribute("class", S_ ? "zlabel is-sel" : "zlabel"); z.label.textContent = zoneLabel(z) + (z.hidden ? " (masquée)" : "");
+}
 function layout(z) {
+  if (z.kind === "cube") return layoutCube(z);
   const q = px(z);
   z.H = homog(z.q);
   const d = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
@@ -1748,9 +1966,9 @@ let drag = null;
 function startDrag(e, z, i) {
   e.preventDefault(); e.stopPropagation();
   select(z);
-  if (typeof i === "object") selPt = i; else selCorner = i < 4 ? i : -1;
+  if (typeof i === "object") selPt = i; else selCorner = i < (z.kind === "cube" ? 7 : 4) ? i : -1;
   layoutAll();
-  drag = { z, i, x: e.clientX, y: e.clientY, q0: z.q.map(p => p.slice()), w0: cloneWarp(z.warp) };
+  drag = { z, i, x: e.clientX, y: e.clientY, q0: z.q.map(p => p.slice()), w0: cloneWarp(z.warp), v0: z.v ? z.v.map(p => p.slice()) : null };
   e.target.setPointerCapture(e.pointerId);
 }
 addEventListener("pointermove", e => {
@@ -1758,6 +1976,7 @@ addEventListener("pointermove", e => {
   const dx = (e.clientX - drag.x) / VW, dy = (e.clientY - drag.y) / VH;
   const z = drag.z;
   if (typeof drag.i === "object") { const { i, j } = drag.i, o = drag.w0.d[j][i]; z.warp.d[j][i] = [o[0] + dx, o[1] + dy]; }
+  else if (z.kind === "cube") z.v = drag.v0.map((p, k) => drag.i === 7 || k === drag.i ? [p[0] + dx, p[1] + dy] : p.slice());
   else if (drag.i < 4) z.q[drag.i] = [drag.q0[drag.i][0] + dx, drag.q0[drag.i][1] + dy];
   else z.q = drag.q0.map(p => [p[0] + dx, p[1] + dy]);
   layout(z);
@@ -1778,13 +1997,15 @@ function select(z) {
     $("cWarp").value = z.warp.nx; $("zName").value = z.name;
     press($("zHide"), z.hidden); $("zHide").textContent = z.hidden ? "Masquée dans cette scène" : "Masquer dans cette scène";
   }
-  mediaUI(); syncOutputs(); renderZoneList();
+  mediaUI(); shapeUI(); syncOutputs(); renderZoneList();
   layoutAll();
 }
 document.querySelectorAll("[data-add]").forEach(b => b.onclick = () => {
   $("addMenu").hidePopover?.();
   const n = zones.length, ox = (n % 4) * .05, oy = (n % 3) * .05;
-  const z = makeZone({ type: b.dataset.add, q: [[.3 + ox, .25 + oy], [.62 + ox, .25 + oy], [.62 + ox, .62 + oy], [.3 + ox, .62 + oy]] });
+  const z = makeZone(b.dataset.add === "cube"
+    ? { kind: "cube", type: "cubeEdges", v: CUBE_V.map(([x, y]) => [x + ox, y + oy]), q: [[0, 0], [1, 0], [1, 1], [0, 1]] }
+    : { type: b.dataset.add, q: [[.3 + ox, .25 + oy], [.62 + ox, .25 + oy], [.62 + ox, .62 + oy], [.3 + ox, .62 + oy]] });
   select(z); save();
   if (z.type === "media") pickMedia();
 });
@@ -1831,11 +2052,11 @@ for (const k of ["dens", "speed", "size", "feather"]) ctl[k].oninput = () => {
 $("bDel").onclick = () => { if (sel) { removeZone(sel); save(); } };
 $("bDup").onclick = () => {
   if (!sel) return;
-  const z = makeZone({ ...zoneData(sel), q: sel.q.map(([x, y]) => [x + .04, y + .04]) });
+  const z = makeZone({ ...zoneData(sel), q: sel.q.map(([x, y]) => [x + .04, y + .04]), ...(sel.v ? { v: sel.v.map(([x, y]) => [x + .04, y + .04]) } : {}) });
   select(z); save();
 };
 $("bRot").onclick = () => {
-  if (!sel) return;
+  if (!sel || sel.kind === "cube") return;
   sel.q = [sel.q[3], sel.q[0], sel.q[1], sel.q[2]];
   // la grille tourne avec : nouveau point (i', j') = ancien point (j', ny-1-i')
   const W = sel.warp, R = flatWarp(W.ny, W.nx);
@@ -1874,16 +2095,25 @@ $("bReset").onclick = () => {
 
 /* ---------------- Liste des zones ----------------
    Ordre d'empilement : la dernière zone du tableau est dessinée par-dessus, donc affichée en haut. */
+function shapeUI() {   // un cube n'a ni grille, ni mode d'image, ni bords doux : ses sommets suffisent
+  const cube = !!sel && sel.kind === "cube";
+  for (const id of ["cWarp", "cFit", "cFeather"]) $(id).closest("label").hidden = cube;
+  $("bFlat").parentElement.hidden = cube;
+  $("cubeNote").hidden = !cube;
+  $("cubeOpts").hidden = !cube; $("cubeOpts").disabled = !cube;
+}
 function zoneLabel(z) {
   if (z.name) return z.name;
+  if (z.kind === "cube") { const cubes = zones.filter(o => o.kind === "cube" && !o.name); return cubes.length > 1 ? `Cube ${cubes.indexOf(z) + 1}` : "Cube"; }
   const same = zones.filter(o => o.type === z.type && !o.name);
   return same.length > 1 ? `${NAMES[z.type]} ${same.indexOf(z) + 1}` : NAMES[z.type];
 }
 function zoneMeta(z) {
   const parts = [];
   if (z.type === "media") parts.push(z.media === "camera" ? "caméra" : z.mname || "aucun fichier");
-  else if (z.name) parts.push(NAMES[z.type].toLowerCase());
-  parts.push(z.warp.nx > 2 ? `grille ${z.warp.nx} × ${z.warp.ny}` : "4 coins");
+  else if (z.name || z.kind === "cube") parts.push(NAMES[z.type].toLowerCase());
+  if (z.kind === "cube") parts.unshift("cube");
+  else parts.push(z.warp.nx > 2 ? `grille ${z.warp.nx} × ${z.warp.ny}` : "4 coins");
   if (z.fit === "cut") parts.push("découpée");
   if (z.hidden) parts.unshift("masquée dans cette scène");
   const s = parts.join(", ");
@@ -1895,7 +2125,8 @@ function zoneMap(z) {   // où se trouve la zone sur le mur, à l'échelle de la
   const frame = document.createElementNS(SVGNS, "rect");
   frame.setAttribute("x", "0.5"); frame.setAttribute("y", "0.5"); frame.setAttribute("width", "39"); frame.setAttribute("height", String(h - 1));
   const quad = document.createElementNS(SVGNS, "polygon");
-  quad.setAttribute("points", z.q.map(([x, y]) => `${(clamp(x, 0, 1) * 40).toFixed(1)},${(clamp(y, 0, 1) * h).toFixed(1)}`).join(" "));
+  const pts = z.kind === "cube" ? [0, 2, 5, 6, 4, 1].map(k => z.v[k]) : z.q;
+  quad.setAttribute("points", pts.map(([x, y]) => `${(clamp(x, 0, 1) * 40).toFixed(1)},${(clamp(y, 0, 1) * h).toFixed(1)}`).join(" "));
   svg.append(frame, quad);
   return svg;
 }
@@ -1930,7 +2161,7 @@ function renderZoneList() {
   $("zoneEmpty").hidden = zones.length > 0;
   $("zoneOrder").hidden = zones.length === 0;
   $("zoneOrder").textContent = sel ? "Le premier plan est en haut de la liste." : "Choisis une zone dans la liste ou sur la scène pour la régler.";
-  if (sel) $("zName").placeholder = NAMES[sel.type];
+  if (sel) $("zName").placeholder = sel.kind === "cube" ? "Cube" : NAMES[sel.type];
   ol.querySelector('[aria-current="true"]')?.scrollIntoView({ block: "nearest" });
 }
 function moveZone(z, d) {
@@ -2109,9 +2340,9 @@ addEventListener("keydown", e => {
     e.preventDefault();
     const st = e.shiftKey ? 10 : 1, dx = (k === "arrowleft" ? -st : k === "arrowright" ? st : 0) / VW, dy = (k === "arrowup" ? -st : k === "arrowdown" ? st : 0) / VH;
     if (selPt) { const D = sel.warp.d[selPt.j], p = D[selPt.i]; D[selPt.i] = [p[0] + dx, p[1] + dy]; }
-    else (selCorner >= 0 ? [selCorner] : [0, 1, 2, 3]).forEach(i => { sel.q[i] = [sel.q[i][0] + dx, sel.q[i][1] + dy]; });
+    else { const P = sel.kind === "cube" ? sel.v : sel.q; (selCorner >= 0 ? [selCorner] : P.map((_, i) => i)).forEach(i => { P[i] = [P[i][0] + dx, P[i][1] + dy]; }); }
     layout(sel); save();
-  } else if (k === "tab" && sel) { e.preventDefault(); selCorner = (selCorner + 1) % 4; selPt = null; layoutAll(); }
+  } else if (k === "tab" && sel) { e.preventDefault(); selCorner = (selCorner + 1) % (sel.kind === "cube" ? 7 : 4); selPt = null; layoutAll(); }
 });
 
 /* ---------------- Scènes ----------------
@@ -2409,6 +2640,10 @@ function plats() {   // le lutin ne se pose pas sur une zone masquée
 function edgePt(z, u) {
   let at;
   if (z.isPerch) { const a = ppx(z.a), b = ppx(z.b); at = t => [lerp(a[0], b[0], t), lerp(a[1], b[1], t)]; }
+  else if (z.kind === "cube") {   // sur le cube : le contour du dessus (ou du bas), en deux segments
+    const P = (elfCfg.edge === "bottom" ? [4, 6, 5] : [1, 0, 2]).map(k => [z.v[k][0] * VW, z.v[k][1] * VH]);
+    at = t => { const s2 = clamp(t, 0, 1) * 2, i = Math.min(1, Math.floor(s2)), r = s2 - i; return [lerp(P[i][0], P[i + 1][0], r), lerp(P[i][1], P[i + 1][1], r)]; };
+  }
   else { const v = elfCfg.edge === "bottom" ? 1 : 0; at = t => warpPx(z, t, v); }
   const p = at(u), e1 = at(clamp(u - .01, 0, 1)), e2 = at(clamp(u + .01, 0, 1)), a = at(0), b = at(1);
   let ang = Math.atan2(e2[1] - e1[1], e2[0] - e1[0]);
@@ -2749,6 +2984,7 @@ function applyState(m) {
     else {
       applyLook(z, { ...Object.fromEntries(LOOK_KEYS.map(k => [k, o[k]])), media: o.media ?? null, mname: o.mname || "", mfit: o.mfit || "cover", sound: !!o.sound, hidden: !!o.hidden }, fade);
       z.feather = o.feather; z.fit = o.fit || "warp"; z.name = o.name || ""; z.q = o.q.map(p => p.slice());
+      if (z.kind === "cube" && validCube(o)) z.v = o.v.map(p => p.slice());
       const W = o.warp || flatWarp(2, 2), rebuild = W.nx !== z.warp.nx || W.ny !== z.warp.ny;
       z.warp = cloneWarp(W);
       if (rebuild) buildPtHandles(z);
@@ -2779,6 +3015,11 @@ if (ROLE === "output") {
 
 /* ---------------- Rendu ---------------- */
 function drawGrid(g, w, h, z, t) {
+  if (z.kind === "cube") {   // une mire par face, nommée, sur le patron
+    const S = w / 2;
+    for (const [lab, x, y] of [["Dessus", 0, 0], ["Gauche", 0, S], ["Droite", S, S]]) { g.save(); g.translate(x, y); gridFace(g, S, S, lab); g.restore(); }
+    return;
+  }
   g.strokeStyle = "#fff"; g.lineWidth = 1; g.globalAlpha = .8;
   const n = 8;
   for (let i = 0; i <= n; i++) {
