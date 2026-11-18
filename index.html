@@ -50,6 +50,7 @@
 
   --font-body: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   --font-display: var(--font-body);
+  --font-mono: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
   --radius-card: 6px; --radius-input: 4px;
   --side-w: 21rem;
 }
@@ -201,6 +202,22 @@ body.show { cursor: none; }
 .row--split { justify-content: space-between; margin-top: var(--space-lg); padding-top: var(--space-sm); border-top: 1px solid var(--color-rule); }
 .row--split.row--end { justify-content: flex-end; }
 .media { display: grid; gap: var(--space-2xs); padding: var(--space-xs) 0; }
+.colrow { display: grid; grid-template-columns: 6.25rem repeat(3, minmax(0, 1fr)); align-items: center; gap: var(--space-2xs); min-height: 36px; }
+.colrow > span { color: var(--color-ink-2); }
+.shparams { display: grid; gap: var(--space-2xs); }
+.field input[type="color"], .colrow input[type="color"] { width: 100%; height: 36px; padding: var(--space-3xs); border: 1px solid var(--color-muted); border-radius: var(--radius-input); background: var(--color-paper-2); cursor: pointer; }
+#shStatus.is-err { color: var(--color-error); }
+.dlg { width: min(56rem, calc(100% - var(--space-xl))); max-height: min(92dvh, 52rem); padding: 0; border: 1px solid var(--color-rule); border-radius: var(--radius-card); background: var(--color-paper); color: var(--color-ink); }
+.dlg::backdrop { background: color-mix(in oklab, var(--color-stage) 70%, transparent); }
+.dlg__body { display: grid; grid-template-rows: auto minmax(0, 1fr) auto auto; gap: var(--space-sm); height: min(88dvh, 50rem); padding: var(--space-md); }
+.dlg__head h2 { font-size: var(--text-md); font-weight: 650; }
+.dlg__head .note { max-width: 75ch; }
+.dlg code { font-family: var(--font-mono); font-size: 0.92em; }
+.dlg .row--split { align-items: center; margin-top: 0; padding-top: var(--space-sm); }
+.dlg .row { margin-top: 0; }
+#shCode { width: 100%; min-height: 0; margin: 0; padding: var(--space-sm); resize: none; overflow: auto; border: 1px solid var(--color-muted); border-radius: var(--radius-input); background: var(--color-paper-2); color: var(--color-ink); font: var(--text-sm)/1.5 var(--font-mono); tab-size: 2; white-space: pre; user-select: text; -webkit-user-select: text; outline: 2px solid transparent; outline-offset: -3px; }
+#shCode:focus-visible { outline-color: var(--color-focus); }
+.dlg__err { min-height: 1lh; color: var(--color-error); font: var(--text-xs)/1.45 var(--font-mono); white-space: pre-wrap; }
 .media .note { margin-top: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* Lutin et raccourcis */
@@ -295,6 +312,7 @@ kbd { display: inline-block; min-width: 1.6em; padding: 0 var(--space-2xs); bord
         <button class="menu__item" type="button" data-add="solar">Système solaire</button>
         <hr class="menu__sep">
         <button class="menu__item" type="button" data-add="media">Média : vidéo, image ou caméra</button>
+        <button class="menu__item" type="button" data-add="shader">Shader : code GLSL</button>
         <hr class="menu__sep">
         <button class="menu__item" type="button" data-add="cube">Cube : trois faces liées</button>
       </div>
@@ -312,7 +330,7 @@ kbd { display: inline-block; min-width: 1.6em; padding: 0 var(--space-2xs); bord
           <legend id="lgContent">Contenu</legend>
           <button id="zHide" class="btn btn--wide" type="button" aria-pressed="false" title="La zone garde sa place mais ne projette rien dans cette scène">Masquer dans cette scène</button>
           <label class="field"><span>Animation</span>
-            <select id="cType"><option value="birds">Oiseaux</option><option value="fish">Poissons</option><option value="flowers">Fleurs</option><option value="butterflies">Papillons</option><option value="jelly">Méduses</option><option value="fireflies">Lucioles</option><option value="petals">Pluie de pétales</option><option value="tree">Sapin illuminé</option><option value="solar">Système solaire</option><option value="media">Média</option><optgroup id="cubeOpts" label="Effets de volume"><option value="cubeEdges" data-cube>Arêtes lumineuses</option><option value="cubeLight" data-cube>Lumière tournante</option><option value="cubeSeq" data-cube>Faces en séquence</option><option value="cubeWire" data-cube>Fil de fer</option><option value="cubeFlip" data-cube>Faces qui pivotent</option></optgroup></select></label>
+            <select id="cType"><option value="birds">Oiseaux</option><option value="fish">Poissons</option><option value="flowers">Fleurs</option><option value="butterflies">Papillons</option><option value="jelly">Méduses</option><option value="fireflies">Lucioles</option><option value="petals">Pluie de pétales</option><option value="tree">Sapin illuminé</option><option value="solar">Système solaire</option><option value="media">Média</option><option value="shader">Shader</option><optgroup id="cubeOpts" label="Effets de volume"><option value="cubeEdges" data-cube>Arêtes lumineuses</option><option value="cubeLight" data-cube>Lumière tournante</option><option value="cubeSeq" data-cube>Faces en séquence</option><option value="cubeWire" data-cube>Fil de fer</option><option value="cubeFlip" data-cube>Faces qui pivotent</option></optgroup></select></label>
           <div id="mediaCtl" class="media">
             <div class="duo"><button id="bPick" class="btn" type="button">Choisir un fichier…</button><button id="bCam" class="btn" type="button" aria-pressed="false">Caméra</button></div>
             <p id="mName" class="note"></p>
@@ -320,8 +338,21 @@ kbd { display: inline-block; min-width: 1.6em; padding: 0 var(--space-2xs); bord
             <button id="bSound" class="btn" type="button" aria-pressed="false" title="Le son sort de la fenêtre projecteur si elle est ouverte, sinon de celle-ci">Son coupé</button>
           </div>
           <input type="file" id="fMedia" accept="video/*,image/*" hidden>
+          <div id="shaderCtl" class="media" hidden>
+            <label class="field"><span>Shader</span><select id="shPreset"></select></label>
+            <div id="shParams" class="shparams"></div>
+            <div class="duo">
+              <button id="bShEdit" class="btn" type="button">Modifier le code…</button>
+              <button id="bShReset" class="btn" type="button" title="Revient au code du shader de départ" hidden>Code d’origine</button>
+            </div>
+            <p id="shStatus" class="note" role="status"></p>
+          </div>
           <label class="field"><span>Couleurs</span>
-            <select id="cPal"><option value="nature">Naturel</option><option value="neon">Néon</option><option value="mono">Blanc pur</option></select></label>
+            <select id="cPal"><option value="nature">Naturel</option><option value="neon">Néon</option><option value="mono">Blanc pur</option><option value="custom" hidden>Personnalisées</option></select></label>
+          <div id="colRow" class="colrow" hidden>
+            <span>Teintes</span>
+            <input type="color" id="col0" aria-label="Couleur 1"><input type="color" id="col1" aria-label="Couleur 2"><input type="color" id="col2" aria-label="Couleur 3">
+          </div>
           <label class="field field--range"><span>Quantité</span><input id="cDens" type="range" min="0.2" max="2.5" step="0.05"><output data-out="cDens" data-fmt="x"></output></label>
           <label class="field field--range"><span>Vitesse</span><input id="cSpeed" type="range" min="0.2" max="2.5" step="0.05"><output data-out="cSpeed" data-fmt="x"></output></label>
           <label class="field field--range"><span>Taille</span><input id="cSize" type="range" min="0.4" max="2" step="0.05"><output data-out="cSize" data-fmt="x"></output></label>
@@ -329,6 +360,14 @@ kbd { display: inline-block; min-width: 1.6em; padding: 0 var(--space-2xs); bord
 
         <fieldset class="group">
           <legend id="lgShape">Forme</legend>
+          <div id="splitRow" class="stack" hidden>
+            <button id="bSplit" class="btn" type="button" title="Transforme le cube en trois zones, une par face, dont les coins restent liés">Séparer les faces</button>
+            <p class="note">Pour mettre une animation différente sur chaque face, par exemple un kaléidoscope centré sur chacune.</p>
+          </div>
+          <div id="faceRow" class="stack" hidden>
+            <p class="note">Face d’un cube : ses coins restent liés à ceux des deux autres faces.</p>
+            <button id="bCopyFaces" class="btn" type="button">Copier ce contenu sur les autres faces</button>
+          </div>
           <p id="cubeNote" class="note" hidden>Cale les sept sommets sur les coins du cube : les trois faces restent jointives. En vue du projecteur, une animation passe d’une face à l’autre par toutes les arêtes ; une vidéo préparée en patron se règle sur « Patron ».</p>
           <label class="field"><span>Grille</span>
             <select id="cWarp"><option value="2">4 coins</option><option value="3">3 × 3 points</option><option value="4">4 × 4 points</option><option value="5">5 × 5 points</option><option value="6">6 × 6 points</option></select></label>
@@ -411,6 +450,23 @@ kbd { display: inline-block; min-width: 1.6em; padding: 0 var(--space-2xs); bord
     </div>
   </div>
 </aside>
+<dialog id="shDlg" class="dlg" aria-labelledby="shDlgTitle">
+  <form method="dialog" class="dlg__body">
+    <div class="dlg__head">
+      <h2 id="shDlgTitle">Code du shader</h2>
+      <p class="note">GLSL au format Shadertoy : <code>mainImage(out vec4 fragColor, in vec2 fragCoord)</code>, avec <code>iTime</code> et <code>iResolution</code>. Les réglages de la zone arrivent dans <code>uColorA</code> à <code>uColorC</code> (Couleurs), <code>uScale</code> (Taille) et <code>uDensity</code> (Quantité). Un curseur : <code>uniform float uX; // @param 0 1 0.5 Nom</code>. Une couleur : <code>uniform vec3 uX; // @color #ff8800 Nom</code>.</p>
+    </div>
+    <textarea id="shCode" spellcheck="false" autocomplete="off" aria-label="Code GLSL du shader"></textarea>
+    <p id="shErr" class="dlg__err" role="alert"></p>
+    <div class="row row--split">
+      <p class="note">Ctrl + Entrée applique. Échap ferme.</p>
+      <div class="row">
+        <button class="btn" value="cancel" type="submit">Fermer</button>
+        <button id="bShApply" class="btn btn--primary" type="button">Appliquer</button>
+      </div>
+    </div>
+  </form>
+</dialog>
 <div id="toast" role="status" aria-live="polite"></div>
 
 <script>
@@ -1488,10 +1544,12 @@ const CUBE_FACES = [
 // « net » : patron déplié, chaque face a sa case (effets de volume, mire, mode Patron).
 // « screen » : vue du projecteur, l'animation couvre la silhouette du cube et passe par toutes les arêtes.
 const CUBE_EFFECTS = new Set(["cubeEdges", "cubeLight", "cubeSeq", "cubeWire", "cubeFlip"]);
-const cubeMode = z => grid || CUBE_EFFECTS.has(z.type) || z.fit === "warp" ? "net" : "screen";
+const cubeMode = z => grid || CUBE_EFFECTS.has(z.type) || z.cmap === "net" ? "net" : "screen";
 const cubeNet = w => { const S = w / 2; return [{ k: "top", x: 0, y: 0, s: S }, { k: "left", x: 0, y: S, s: S }, { k: "right", x: S, y: S, s: S }]; };
 const CUBE_PAL = { nature: ["#ffd23f", "#ff8c42", "#fff1d0", "#ff5f6d"], neon: ["#29f0ff", "#ff3fd0", "#b4ff4f", "#7a6bff"], mono: ["#ffffff", "#e6e6e6"] };
-const cubeCols = z => CUBE_PAL[z.pal] || CUBE_PAL.nature;
+const supportsCustom = type => type === "shader" || CUBE_EFFECTS.has(type);   // ceux qui savent utiliser trois couleurs libres
+const validCols = c => Array.isArray(c) && c.length === 3 && c.every(h => /^#[0-9a-f]{6}$/i.test(h));
+const cubeCols = z => z.pal === "custom" && validCols(z.cols) ? z.cols : CUBE_PAL[z.pal] || CUBE_PAL.nature;
 function perimPt(f, p, inset) {   // point du contour d'une face, p de 0 à 4 (un côté par unité)
   const s = f.s - 2 * inset, x0 = f.x + inset, y0 = f.y + inset, side = Math.floor(p) % 4, r = p - Math.floor(p);
   return side === 0 ? [x0 + r * s, y0] : side === 1 ? [x0 + s, y0 + r * s] : side === 2 ? [x0 + s - r * s, y0 + s] : [x0, y0 + s - r * s];
@@ -1530,10 +1588,10 @@ class CubeLight {
     const L = [Math.cos(az) * Math.cos(el), Math.sin(el), Math.sin(az) * Math.cos(el)];
     const N = { top: [0, 1, 0], left: [-Math.SQRT1_2, 0, Math.SQRT1_2], right: [Math.SQRT1_2, 0, Math.SQRT1_2] };
     const hue = { top: 0, left: 120, right: 240 };
-    F.forEach(f => {
+    F.forEach((f, fi) => {
       const n = N[f.k], d = Math.max(0, n[0] * L[0] + n[1] * L[1] + n[2] * L[2]);
       const b = (.06 + .94 * Math.pow(d, 1.3)) * Math.min(1, .5 + .5 * this.z.dens);
-      const base = pal === "neon" ? hsl2hex(((this.t * 30 + hue[f.k]) % 360 + 360) % 360, 1, .55) : pal === "mono" ? "#ffffff" : "#ffd9a0";
+      const base = pal === "custom" && validCols(this.z.cols) ? this.z.cols[fi] : pal === "neon" ? hsl2hex(((this.t * 30 + hue[f.k]) % 360 + 360) % 360, 1, .55) : pal === "mono" ? "#ffffff" : "#ffd9a0";
       const gr = g.createLinearGradient(f.x, f.y, f.x + S, f.y + S);
       gr.addColorStop(0, hexA(base, b)); gr.addColorStop(1, hexA(base, b * .55));
       g.fillStyle = gr; g.fillRect(f.x, f.y, S, S);
@@ -1623,8 +1681,205 @@ function gridFace(g, w, h, label) {
   g.globalAlpha = 1;
 }
 
-const ANIMS = { birds: Birds, fish: Fish, flowers: Flowers, butterflies: Butterflies, jelly: Jelly, fireflies: Fireflies, petals: Petals, tree: Tree, solar: Solar, media: Media, cubeEdges: CubeEdges, cubeLight: CubeLight, cubeSeq: CubeSeq, cubeWire: CubeWire, cubeFlip: CubeFlip };
-const NAMES = { birds: "Oiseaux", fish: "Poissons", flowers: "Fleurs", butterflies: "Papillons", jelly: "Méduses", fireflies: "Lucioles", petals: "Pétales", tree: "Sapin", solar: "Système solaire", media: "Média", cubeEdges: "Arêtes lumineuses", cubeLight: "Lumière tournante", cubeSeq: "Faces en séquence", cubeWire: "Fil de fer", cubeFlip: "Faces qui pivotent" };
+/* ---------------- Shaders (GLSL, format Shadertoy) ----------------
+   Un seul contexte WebGL2 partagé calcule les shaders de toutes les zones : chaque zone y dessine son
+   programme dans un coin du canevas partagé, puis le recopie dans son propre canevas. */
+const SH_HEAD = `#version 300 es
+precision highp float;
+uniform vec3 iResolution; uniform float iTime; uniform float iTimeDelta; uniform int iFrame; uniform vec4 iMouse;
+uniform vec3 uColorA; uniform vec3 uColorB; uniform vec3 uColorC; uniform float uScale; uniform float uDensity;
+out vec4 mv_out;
+vec3 mv_pal(float t) { t = fract(t); return t < .3333 ? mix(uColorA, uColorB, t * 3.) : t < .6667 ? mix(uColorB, uColorC, t * 3. - 1.) : mix(uColorC, uColorA, t * 3. - 2.); }
+float mv_hash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+float mv_noise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(mv_hash(i), mv_hash(i + vec2(1, 0)), f.x), mix(mv_hash(i + vec2(0, 1)), mv_hash(i + vec2(1, 1)), f.x), f.y); }
+float mv_fbm(vec2 p) { float v = 0., a = .5; for (int i = 0; i < 5; i++) { v += a * mv_noise(p); p *= 2.; a *= .5; } return v; }
+#line 1
+`;
+const SH_FOOT = `
+void main() { vec4 c = vec4(0.); mainImage(c, gl_FragCoord.xy); mv_out = vec4(c.rgb, 1.); }`;
+const SH_PAL = { nature: ["#ff8c42", "#ffd23f", "#fff1d0"], neon: ["#29f0ff", "#ff3fd0", "#b4ff4f"], mono: ["#ffffff", "#bdbdbd", "#7a7a7a"] };
+const SHADERS = {
+  plasma: { name: "Plasma", src: `uniform float uWarp; // @param 0 3 1 Ondulation
+
+void mainImage(out vec4 fragColor, in vec2 fragCoord) {
+  vec2 uv = (fragCoord - .5 * iResolution.xy) / iResolution.y * 3. / uScale;
+  float t = iTime * .6;
+  float v = sin(uv.x * 2. + t) + sin(uv.y * 2.3 - t * 1.1) + sin((uv.x + uv.y) * 1.7 + t * .7);
+  v += uWarp * sin(length(uv) * 3. - t * 1.5);
+  fragColor = vec4(mv_pal(v * .15 * uDensity + t * .05), 1.);
+}` },
+  ripples: { name: "Ondes", src: `uniform float uRings; // @param 2 30 10 Anneaux
+uniform float uSharp; // @param 0.5 8 2 Netteté
+
+void mainImage(out vec4 fragColor, in vec2 fragCoord) {
+  vec2 uv = (fragCoord - .5 * iResolution.xy) / iResolution.y / uScale;
+  float d = length(uv), w = sin(d * uRings * 6.2831 - iTime * 3.);
+  float k = pow(.5 + .5 * w, uSharp) * smoothstep(1.2, .1, d);
+  fragColor = vec4(mv_pal(d * uDensity - iTime * .1) * k, 1.);
+}` },
+  tunnel: { name: "Tunnel", src: `uniform float uStripes; // @param 2 24 8 Rayures
+
+void mainImage(out vec4 fragColor, in vec2 fragCoord) {
+  vec2 uv = (fragCoord - .5 * iResolution.xy) / iResolution.y / uScale;
+  float r = length(uv) + 1e-3, a = atan(uv.y, uv.x);
+  float z = .3 / r + iTime * .8;
+  float s = step(.5, fract(z * uDensity + a / 6.2831 * floor(uStripes)));
+  fragColor = vec4(mv_pal(z * .1) * mix(.25, 1., s) * smoothstep(0., .25, r), 1.);
+}` },
+  kaleido: { name: "Kaléidoscope", src: `uniform float uSides; // @param 3 12 6 Branches
+
+void mainImage(out vec4 fragColor, in vec2 fragCoord) {
+  vec2 uv = (fragCoord - .5 * iResolution.xy) / iResolution.y / uScale;
+  float seg = 6.2831 / floor(uSides), r = length(uv);
+  float a = abs(mod(atan(uv.y, uv.x) + iTime * .2, seg) - seg * .5);
+  vec2 p = vec2(cos(a), sin(a)) * r * 3. * uDensity;
+  float v = mv_fbm(p + iTime * .3);
+  fragColor = vec4(mv_pal(v + r - iTime * .05) * (.15 + .85 * smoothstep(.25, .6, v)), 1.);
+}` },
+  aurora: { name: "Aurore", src: `uniform float uFlow; // @param 0 3 1 Mouvement
+
+void mainImage(out vec4 fragColor, in vec2 fragCoord) {
+  vec2 uv = fragCoord / iResolution.xy;
+  float x = uv.x * 3. / uScale, t = iTime * .2 * uFlow, c = 0.;
+  for (int i = 0; i < 3; i++) {
+    float fi = float(i);
+    float y = .35 + .12 * fi + .24 * (mv_fbm(vec2(x * .8 + t + fi * 3., t * .5)) - .5);
+    float band = exp(-pow((uv.y - y) * 14. / uDensity, 2.));
+    c += band * (.5 + .5 * mv_noise(vec2(x * 6. + fi, t * 4.)));
+  }
+  fragColor = vec4(mv_pal(uv.x * .5 + t * .1) * c, 1.);
+}` },
+  checker: { name: "Damier vivant", src: `uniform float uCells; // @param 2 20 8 Cases
+uniform float uTwist; // @param 0 2 0.6 Torsion
+
+void mainImage(out vec4 fragColor, in vec2 fragCoord) {
+  vec2 uv = (fragCoord - .5 * iResolution.xy) / iResolution.y / uScale;
+  float a = uTwist * sin(iTime * .7 - length(uv) * 3.);
+  uv = mat2(cos(a), -sin(a), sin(a), cos(a)) * uv;
+  vec2 g = floor(uv * uCells * uDensity + iTime * .3);
+  float c = mod(g.x + g.y, 2.);
+  fragColor = vec4(mix(uColorA * .35, uColorB, c), 1.);
+}` },
+  fire: { name: "Feu", src: `uniform float uHeight; // @param 0.3 1.5 0.8 Hauteur
+
+void mainImage(out vec4 fragColor, in vec2 fragCoord) {
+  vec2 uv = fragCoord / iResolution.xy;
+  vec2 p = vec2(uv.x * 4. / uScale, uv.y * 3. - iTime * 1.5);
+  float n = mv_fbm(p + mv_fbm(p + iTime * .2));
+  float f = clamp(n * 1.6 - uv.y / uHeight, 0., 1.);
+  f = clamp(pow(f, 1.5) * uDensity, 0., 1.);
+  vec3 col = mix(uColorA * f * 2., uColorC, smoothstep(.55, 1., f));
+  fragColor = vec4(col * smoothstep(0., .15, f), 1.);
+}` },
+  neongrid: { name: "Grille néon", src: `uniform float uLines; // @param 4 30 12 Lignes
+uniform vec3 uSun; // @color #ff3fd0 Soleil
+
+void mainImage(out vec4 fragColor, in vec2 fragCoord) {
+  vec2 uv = (fragCoord - vec2(.5 * iResolution.x, .55 * iResolution.y)) / iResolution.y;
+  vec3 col = vec3(0.);
+  if (uv.y < 0.) {
+    float z = 1. / -uv.y;
+    vec2 g = vec2(uv.x * z, z + iTime * 2.) * uLines * .1 / uScale;
+    vec2 d = abs(fract(g) - .5) / fwidth(g);
+    col = uColorA * (1. - min(min(d.x, d.y), 1.)) * clamp(-uv.y * 3., 0., 1.);
+  } else {
+    float sun = smoothstep(.22, .2, length(uv - vec2(0., .12)));
+    col = uSun * sun * step(.4, fract(uv.y * 20. * uDensity));
+  }
+  fragColor = vec4(col, 1.);
+}` }
+};
+const SH_DEFAULT = "plasma";
+const SHR = (() => {
+  try {
+    const cv = document.createElement("canvas"); cv.width = cv.height = 64;
+    const gl = cv.getContext("webgl2", { preserveDrawingBuffer: true, antialias: false, premultipliedAlpha: false });
+    if (!gl) return null;
+    const vs = gl.createShader(gl.VERTEX_SHADER);
+    gl.shaderSource(vs, "#version 300 es\nin vec2 p;\nvoid main() { gl_Position = vec4(p, 0., 1.); }");
+    gl.compileShader(vs);
+    const buf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
+    return { cv, gl, vs };
+  } catch (e) { return null; }
+})();
+// Réglages déclarés dans le code : uniform float uX; // @param min max défaut Nom   ou   uniform vec3 uX; // @color #rrggbb Nom
+function shaderParams(src) {
+  const out = [];
+  for (const line of src.split("\n")) {
+    let m = /^\s*uniform\s+float\s+(\w+)\s*;\s*\/\/\s*@param\s+(-?[\d.]+)\s+(-?[\d.]+)\s+(-?[\d.]+)\s*(.*)$/.exec(line);
+    if (m) { const [min, max, def] = [+m[2], +m[3], +m[4]]; if (max > min) out.push({ type: "float", name: m[1], min, max, def: clamp(def, min, max), label: m[5].trim() || m[1] }); continue; }
+    m = /^\s*uniform\s+vec3\s+(\w+)\s*;\s*\/\/\s*@color\s+(#[0-9a-fA-F]{6})\s*(.*)$/.exec(line);
+    if (m) out.push({ type: "color", name: m[1], def: m[2].toLowerCase(), label: m[3].trim() || m[1] });
+  }
+  return out;
+}
+// Compile un shader ; renvoie { prog, locs, params } ou { err } avec les numéros de ligne du code de l'utilisateur
+function shaderBuild(src) {
+  if (!SHR) return { err: "WebGL2 n’est pas disponible dans ce navigateur." };
+  const gl = SHR.gl, fs = gl.createShader(gl.FRAGMENT_SHADER);
+  gl.shaderSource(fs, SH_HEAD + src + SH_FOOT); gl.compileShader(fs);
+  if (!gl.getShaderParameter(fs, gl.COMPILE_STATUS)) {
+    const log = (gl.getShaderInfoLog(fs) || "").trim(); gl.deleteShader(fs);
+    return { err: log.split("\n").filter(Boolean).slice(0, 6).map(l => l.replace(/^ERROR:\s*0:(\d+):\s*/, "Ligne $1 : ")).join("\n") || "Le shader ne compile pas." };
+  }
+  const prog = gl.createProgram();
+  gl.attachShader(prog, SHR.vs); gl.attachShader(prog, fs); gl.bindAttribLocation(prog, 0, "p"); gl.linkProgram(prog);
+  gl.deleteShader(fs);
+  if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) { const err = gl.getProgramInfoLog(prog) || "Le shader ne se lie pas."; gl.deleteProgram(prog); return { err }; }
+  const locs = {};
+  for (const n of ["iResolution", "iTime", "iTimeDelta", "iFrame", "iMouse", "uColorA", "uColorB", "uColorC", "uScale", "uDensity"]) locs[n] = gl.getUniformLocation(prog, n);
+  const params = shaderParams(src);
+  for (const p of params) locs[p.name] = gl.getUniformLocation(prog, p.name);
+  return { prog, locs, params };
+}
+const hex3 = h => { const n = parseInt(h.slice(1), 16); return [(n >> 16) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255]; };
+const shaderOf = id => ({ id, base: id, src: SHADERS[id].src, params: {} });
+function ensureShader(z) {
+  if (!z.shader || typeof z.shader.src !== "string") z.shader = shaderOf(SH_DEFAULT);
+  return z.shader;
+}
+
+/* Zone « Shader » */
+class Shader {
+  constructor(z) { this.z = z; this.t = 0; this.frame = 0; this.key = null; this.b = null; }
+  update(dt) { this.t += dt * this.z.speed; this.dt = dt; }
+  dispose() { if (this.b && this.b.prog) SHR.gl.deleteProgram(this.b.prog); this.b = null; }
+  draw(g, w, h) {
+    const sh = this.z.shader || shaderOf(SH_DEFAULT);
+    if (sh.src !== this.key) {
+      this.dispose(); this.key = sh.src; this.b = shaderBuild(sh.src);
+      if (this.z === sel && ROLE === "control") shaderStatus(this.b.err);
+    }
+    if (!this.b.prog) {   // erreur : un message pendant le calage, rien pendant le spectacle
+      if (document.body.classList.contains("show")) return;
+      g.fillStyle = "rgba(255,90,90,.08)"; g.fillRect(0, 0, w, h);
+      g.fillStyle = "rgba(255,255,255,.8)"; g.font = `${clamp(Math.min(w, h) * .06, 12, 26)}px system-ui`;
+      g.textAlign = "center"; g.textBaseline = "middle"; g.fillText("Erreur dans le shader", w / 2, h / 2, w - 20);
+      return;
+    }
+    const gl = SHR.gl, cv = SHR.cv, W = Math.max(1, Math.round(w)), H = Math.max(1, Math.round(h));
+    if (cv.width < W || cv.height < H) { cv.width = Math.max(cv.width, W); cv.height = Math.max(cv.height, H); }
+    const { prog, locs, params } = this.b, pal = (this.z.pal === "custom" && validCols(this.z.cols) ? this.z.cols : SH_PAL[this.z.pal] || SH_PAL.nature).map(hex3);
+    gl.viewport(0, 0, W, H); gl.useProgram(prog);
+    gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+    gl.uniform3f(locs.iResolution, W, H, 1); gl.uniform1f(locs.iTime, this.t); gl.uniform1f(locs.iTimeDelta, this.dt || 0);
+    gl.uniform1i(locs.iFrame, this.frame++); gl.uniform4f(locs.iMouse, 0, 0, 0, 0);
+    gl.uniform3fv(locs.uColorA, pal[0]); gl.uniform3fv(locs.uColorB, pal[1]); gl.uniform3fv(locs.uColorC, pal[2]);
+    gl.uniform1f(locs.uScale, this.z.size); gl.uniform1f(locs.uDensity, this.z.dens);
+    for (const p of params) {
+      const v = sh.params ? sh.params[p.name] : undefined;
+      if (p.type === "float") gl.uniform1f(locs[p.name], Number.isFinite(v) ? v : p.def);
+      else gl.uniform3fv(locs[p.name], hex3(/^#[0-9a-f]{6}$/i.test(v || "") ? v : p.def));
+    }
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    // le rendu occupe le coin bas-gauche du canevas partagé, soit le haut de l'image à cv.height - H
+    g.drawImage(cv, 0, cv.height - H, W, H, 0, 0, w, h);
+  }
+}
+
+const ANIMS = { birds: Birds, fish: Fish, flowers: Flowers, butterflies: Butterflies, jelly: Jelly, fireflies: Fireflies, petals: Petals, tree: Tree, solar: Solar, media: Media, cubeEdges: CubeEdges, cubeLight: CubeLight, cubeSeq: CubeSeq, cubeWire: CubeWire, cubeFlip: CubeFlip, shader: Shader };
+const NAMES = { birds: "Oiseaux", fish: "Poissons", flowers: "Fleurs", butterflies: "Papillons", jelly: "Méduses", fireflies: "Lucioles", petals: "Pétales", tree: "Sapin", solar: "Système solaire", media: "Média", cubeEdges: "Arêtes lumineuses", cubeLight: "Lumière tournante", cubeSeq: "Faces en séquence", cubeWire: "Fil de fer", cubeFlip: "Faces qui pivotent", shader: "Shader" };
 
 /* ---------------- Homographie (CSS matrix3d) ---------------- */
 function adj(m) { return [m[4]*m[8]-m[5]*m[7], m[2]*m[7]-m[1]*m[8], m[1]*m[5]-m[2]*m[4], m[5]*m[6]-m[3]*m[8], m[0]*m[8]-m[2]*m[6], m[2]*m[3]-m[0]*m[5], m[3]*m[7]-m[4]*m[6], m[1]*m[6]-m[0]*m[7], m[0]*m[4]-m[1]*m[3]]; }
@@ -1663,7 +1918,7 @@ function fitStage() {
 fitStage();
 const KEY = "mapping-vivant-v1";
 // Propriétés d'une zone qui sont sauvegardées, exportées, dupliquées et envoyées à la sortie
-const ZKEYS = ["type", "pal", "dens", "speed", "size", "feather", "fit", "q", "warp", "media", "mname", "mfit", "sound", "name", "hidden", "looks", "kind", "v"];
+const ZKEYS = ["type", "pal", "dens", "speed", "size", "feather", "fit", "q", "warp", "media", "mname", "mfit", "sound", "name", "hidden", "looks", "kind", "v", "shader", "cmap", "cols", "link"];
 const zoneData = z => Object.fromEntries(ZKEYS.map(k => [k, z[k]]));
 const isPt = p => Array.isArray(p) && p.length === 2 && p.every(Number.isFinite);
 const validWarp = w => !!w && Number.isInteger(w.nx) && Number.isInteger(w.ny) && w.nx >= 2 && w.nx <= 6 && w.ny >= 2 && w.ny <= 6 &&
@@ -1751,6 +2006,7 @@ const GL = (() => {
   } catch (e) { console.warn("WebGL indisponible : déformation limitée aux 4 coins.", e); return null; }
 })();
 if (!GL) { glc.remove(); document.querySelector('[data-add="cube"]').hidden = true; }
+if (!SHR) { document.querySelector('[data-add="shader"]').hidden = true; document.querySelector('#cType option[value="shader"]').hidden = true; }
 function compose() {
   const { g, aP, aT, aG, uRes, uFs, uFe, uA, n } = GL;
   const newTex = () => {
@@ -1841,10 +2097,22 @@ function makeZone(o) {
   z.q = z.q.map(p => p.slice());
   z.kind = o.kind === "cube" && validCube(o) ? "cube" : "flat";
   if (z.kind === "cube") z.v = o.v.map(p => p.slice()); else delete z.v;
+  z.cmap = z.kind === "cube" && o.cmap === "net" ? "net" : "screen";
+  z.cols = validCols(o.cols) ? o.cols.map(h => h.toLowerCase()) : null;
+  if (z.pal === "custom" && !(supportsCustom(z.type) && z.cols)) z.pal = "nature";
+  // face d'un cube séparé : ses coins restent liés à ceux des deux autres faces
+  z.link = z.kind === "flat" && o.link && typeof o.link.g === "string" && [0, 1, 2].includes(o.link.f) ? { g: o.link.g, f: o.link.f } : null;   // vue du projecteur sauf choix explicite du patron
   z.warp = z.kind === "flat" && validWarp(o.warp) ? cloneWarp(o.warp) : flatWarp(2, 2);
   for (const [k, v] of [["dens", 1], ["speed", 1], ["size", 1], ["feather", .08]]) if (!Number.isFinite(z[k])) z[k] = v;
   if (z.fit !== "cut") z.fit = "warp";
   if (!["cover", "contain", "stretch"].includes(z.mfit)) z.mfit = "cover";
+  // un code vide ou absent reprend celui du shader de la bibliothèque dont il vient
+  const sh = z.shader, own = sh && typeof sh.src === "string" && sh.src.trim() && sh.src.length < 40000 ? sh.src : null;
+  const src = own || (sh && SHADERS[sh.id] ? SHADERS[sh.id].src : sh && SHADERS[sh.base] ? SHADERS[sh.base].src : null);
+  z.shader = sh && src
+    ? { id: own ? String(sh.id || "custom") : SHADERS[sh.id] ? sh.id : sh.base, base: SHADERS[sh.base] ? sh.base : SHADERS[sh.id] ? sh.id : SH_DEFAULT, src, params: sh.params && typeof sh.params === "object" ? { ...sh.params } : {} }
+    : null;
+  if (z.type === "shader") ensureShader(z);
   if (typeof z.media !== "string") z.media = null;
   z.mname = String(z.mname || ""); z.sound = !!z.sound; z.name = String(z.name || "").slice(0, 40);
   z.hidden = !!z.hidden; z.looks = sanitizeLooks(o.looks); z.alpha = z.hidden ? 0 : 1; z.ghosts = [];
@@ -1980,7 +2248,8 @@ function startDrag(e, z, i) {
   select(z);
   if (typeof i === "object") selPt = i; else selCorner = i < (z.kind === "cube" ? 7 : 4) ? i : -1;
   layoutAll();
-  drag = { z, i, x: e.clientX, y: e.clientY, q0: z.q.map(p => p.slice()), w0: cloneWarp(z.warp), v0: z.v ? z.v.map(p => p.slice()) : null };
+  drag = { z, i, x: e.clientX, y: e.clientY, q0: z.q.map(p => p.slice()), w0: cloneWarp(z.warp), v0: z.v ? z.v.map(p => p.slice()) : null,
+    grp: linkedTo(z).map(o => [o, o.q.map(p => p.slice())]) };
   e.target.setPointerCapture(e.pointerId);
 }
 addEventListener("pointermove", e => {
@@ -1989,8 +2258,11 @@ addEventListener("pointermove", e => {
   const z = drag.z;
   if (typeof drag.i === "object") { const { i, j } = drag.i, o = drag.w0.d[j][i]; z.warp.d[j][i] = [o[0] + dx, o[1] + dy]; }
   else if (z.kind === "cube") z.v = drag.v0.map((p, k) => drag.i === 7 || k === drag.i ? [p[0] + dx, p[1] + dy] : p.slice());
-  else if (drag.i < 4) z.q[drag.i] = [drag.q0[drag.i][0] + dx, drag.q0[drag.i][1] + dy];
-  else z.q = drag.q0.map(p => [p[0] + dx, p[1] + dy]);
+  else if (drag.i < 4) { z.q[drag.i] = [drag.q0[drag.i][0] + dx, drag.q0[drag.i][1] + dy]; linkSync(z, drag.i); }
+  else {   // ✥ : une face liée emporte tout le cube
+    z.q = drag.q0.map(p => [p[0] + dx, p[1] + dy]);
+    for (const [o, q0] of drag.grp) { o.q = q0.map(p => [p[0] + dx, p[1] + dy]); layout(o); }
+  }
   layout(z);
 });
 const endDrag = () => { if (drag) { drag = null; save(); } };
@@ -2006,22 +2278,28 @@ function select(z) {
   $("zoneCtl").hidden = !z;
   if (z) {
     for (const k in ctl) ctl[k].value = z[k];
+    if (z.kind === "cube") ctl.fit.value = z.cmap === "net" ? "warp" : "cut";
     $("cWarp").value = z.warp.nx; $("zName").value = z.name;
     press($("zHide"), z.hidden); $("zHide").textContent = z.hidden ? "Masquée dans cette scène" : "Masquer dans cette scène";
   }
-  mediaUI(); shapeUI(); syncOutputs(); renderZoneList();
+  mediaUI(); shapeUI(); shaderUI(); colorsUI(); syncOutputs(); renderZoneList();
   layoutAll();
 }
 document.querySelectorAll("[data-add]").forEach(b => b.onclick = () => {
   $("addMenu").hidePopover?.();
   const n = zones.length, ox = (n % 4) * .05, oy = (n % 3) * .05;
   const z = makeZone(b.dataset.add === "cube"
-    ? { kind: "cube", type: "cubeEdges", fit: "cut", v: CUBE_V.map(([x, y]) => [x + ox, y + oy]), q: [[0, 0], [1, 0], [1, 1], [0, 1]] }
+    ? { kind: "cube", type: "cubeEdges", cmap: "screen", v: CUBE_V.map(([x, y]) => [x + ox, y + oy]), q: [[0, 0], [1, 0], [1, 1], [0, 1]] }
     : { type: b.dataset.add, q: [[.3 + ox, .25 + oy], [.62 + ox, .25 + oy], [.62 + ox, .62 + oy], [.3 + ox, .62 + oy]] });
   select(z); save();
   if (z.type === "media") pickMedia();
 });
-ctl.type.onchange = () => { if (sel) { setType(sel, ctl.type.value); layout(sel); mediaUI(); shapeUI(); save(); } };
+ctl.type.onchange = () => {
+  if (!sel) return;
+  if (ctl.type.value === "shader") ensureShader(sel);
+  if (sel.pal === "custom" && !supportsCustom(ctl.type.value)) { sel.pal = "nature"; ctl.pal.value = "nature"; }
+  setType(sel, ctl.type.value); layout(sel); mediaUI(); shapeUI(); shaderUI(); colorsUI(); save();
+};
 /* --- zone Média --- */
 let pickFor = null;
 function pickMedia() { if (sel) { pickFor = sel; $("fMedia").click(); } }
@@ -2053,7 +2331,23 @@ $("fMedia").onchange = async e => {
   if (!kept) toast("Média chargé, mais il ne sera pas mémorisé dans ce navigateur");   // succès visible : pas de message
 };
 // Palette et taille : on modifie les éléments existants au lieu de relancer l'animation
-ctl.pal.onchange = () => { if (sel) { sel.pal = ctl.pal.value; sel.anim.recolor?.(); save(); } };
+ctl.pal.onchange = () => { if (sel) { sel.pal = ctl.pal.value; sel.anim.recolor?.(); colorsUI(); save(); } };
+function effCols(z) {   // les trois couleurs réellement utilisées
+  if (z.pal === "custom" && validCols(z.cols)) return z.cols;
+  return (z.type === "shader" ? SH_PAL[z.pal] || SH_PAL.nature : (CUBE_PAL[z.pal] || CUBE_PAL.nature).slice(0, 3));
+}
+function colorsUI() {
+  const ok = !!sel && supportsCustom(sel.type);
+  $("colRow").hidden = !ok;
+  ctl.pal.querySelector('[value="custom"]').hidden = !ok;
+  if (ok) effCols(sel).forEach((h, i) => { $("col" + i).value = h; });
+}
+$("colRow").addEventListener("input", e => {   // toucher une teinte passe la palette en « Personnalisées »
+  if (!sel || e.target.type !== "color") return;
+  sel.cols = [0, 1, 2].map(i => $("col" + i).value.toLowerCase());
+  sel.pal = "custom"; ctl.pal.value = "custom";
+  save();
+});
 for (const k of ["dens", "speed", "size", "feather"]) ctl[k].oninput = () => {
   if (!sel) return;
   const v = +ctl[k].value;
@@ -2064,8 +2358,15 @@ for (const k of ["dens", "speed", "size", "feather"]) ctl[k].oninput = () => {
 $("bDel").onclick = () => { if (sel) { removeZone(sel); save(); } };
 $("bDup").onclick = () => {
   if (!sel) return;
-  const z = makeZone({ ...zoneData(sel), q: sel.q.map(([x, y]) => [x + .04, y + .04]), ...(sel.v ? { v: sel.v.map(([x, y]) => [x + .04, y + .04]) } : {}) });
+  const z = makeZone({ ...zoneData(sel), link: null, q: sel.q.map(([x, y]) => [x + .04, y + .04]), ...(sel.v ? { v: sel.v.map(([x, y]) => [x + .04, y + .04]) } : {}) });
   select(z); save();
+};
+$("bSplit").onclick = () => { if (sel && sel.kind === "cube") splitCube(sel); };
+$("bCopyFaces").onclick = () => {
+  if (!sel || !sel.link) return;
+  const L = lookOf(sel);
+  for (const o of linkedTo(sel)) applyLook(o, { ...JSON.parse(JSON.stringify(L)), hidden: o.hidden }, 0);
+  layoutAll(); save();
 };
 $("bRot").onclick = () => {
   if (!sel || sel.kind === "cube") return;
@@ -2077,7 +2378,11 @@ $("bRot").onclick = () => {
   setType(sel, sel.type); layout(sel); save();
 };
 $("cWarp").onchange = () => { if (sel) { const n = +$("cWarp").value; selPt = null; setWarp(sel, n, n); save(); } };
-ctl.fit.onchange = () => { if (sel) { sel.fit = ctl.fit.value; layout(sel); save(); } };
+ctl.fit.onchange = () => {
+  if (!sel) return;
+  if (sel.kind === "cube") sel.cmap = ctl.fit.value === "warp" ? "net" : "screen"; else sel.fit = ctl.fit.value;
+  layout(sel); save();
+};
 if (!GL) ctl.fit.closest("label").style.display = "none";   // sans WebGL, seule l'image déformée existe
 $("bFlat").onclick = () => { if (sel) { sel.warp = flatWarp(sel.warp.nx, sel.warp.ny); layout(sel); save(); } };
 $("bGrid").onclick = () => { grid = !grid; press($("bGrid"), grid); layoutAll(); };
@@ -2105,8 +2410,112 @@ $("bReset").onclick = () => {
   $("bReset").textContent = "Réinitialiser";
 };
 
+/* ---------------- Zone Shader : choix, réglages, éditeur ---------------- */
+function shaderStatus(err) {
+  if (ROLE !== "control") return;
+  $("shStatus").textContent = err ? "Le code ne compile pas : ouvre-le pour voir l’erreur." : "";
+  $("shStatus").classList.toggle("is-err", !!err);
+}
+function shaderUI() {
+  const on = !!sel && sel.type === "shader";
+  $("shaderCtl").hidden = !on;
+  if (!on) return;
+  const sh = ensureShader(sel), custom = !SHADERS[sh.id];
+  $("shCustomOpt").hidden = !custom;
+  $("shPreset").value = custom ? "custom" : sh.id;
+  $("bShReset").hidden = !custom;
+  const box = $("shParams");
+  box.replaceChildren(...shaderParams(sh.src).map(p => {
+    const lab = document.createElement("label"), span = document.createElement("span"), inp = document.createElement("input");
+    span.textContent = p.label; inp.id = "shp-" + p.name; inp.dataset.param = p.name;
+    const v = sh.params ? sh.params[p.name] : undefined;
+    if (p.type === "float") {
+      lab.className = "field field--range";
+      inp.type = "range"; inp.min = p.min; inp.max = p.max; inp.step = "any";
+      inp.value = Number.isFinite(v) ? v : p.def;
+      const out = document.createElement("output"); out.dataset.out = inp.id; out.dataset.fmt = "n";
+      lab.append(span, inp, out);
+    } else {
+      lab.className = "field";
+      inp.type = "color"; inp.value = /^#[0-9a-f]{6}$/i.test(v || "") ? v : p.def;
+      lab.append(span, inp);
+    }
+    return lab;
+  }));
+  syncOutputs();
+  shaderStatus(sel.anim && sel.anim.b ? sel.anim.b.err : "");
+}
+if (ROLE === "control") {
+  $("shPreset").replaceChildren(...Object.entries(SHADERS).map(([id, s]) => new Option(s.name, id)),
+    Object.assign(new Option("Personnalisé", "custom"), { id: "shCustomOpt", hidden: true }));
+  $("shPreset").onchange = () => {
+    if (!sel || !SHADERS[$("shPreset").value]) return;
+    sel.shader = shaderOf($("shPreset").value); shaderUI(); save();
+  };
+  $("shParams").addEventListener("input", e => {
+    const p = e.target.dataset.param;
+    if (!sel || !p) return;
+    ensureShader(sel).params[p] = e.target.type === "color" ? e.target.value : +e.target.value;
+    save();
+  });
+  $("bShReset").onclick = () => { if (sel) { sel.shader = shaderOf(SHADERS[sel.shader.base] ? sel.shader.base : SH_DEFAULT); shaderUI(); save(); } };
+  // éditeur de code
+  const dlg = $("shDlg"), code = $("shCode");
+  $("bShEdit").onclick = () => {
+    if (!sel) return;
+    code.value = ensureShader(sel).src;
+    $("shErr").textContent = sel.anim && sel.anim.b ? sel.anim.b.err || "" : "";
+    dlg.showModal(); code.focus();
+  };
+  const apply = () => {
+    if (!sel) return;
+    const src = code.value, b = shaderBuild(src);
+    if (b.err) { $("shErr").textContent = b.err; return; }
+    SHR.gl.deleteProgram(b.prog);
+    const old = ensureShader(sel), keep = {};
+    for (const p of b.params) if (old.params && p.name in old.params) keep[p.name] = old.params[p.name];
+    sel.shader = { id: src === (SHADERS[old.base] || {}).src ? old.base : "custom", base: old.base || SH_DEFAULT, src, params: keep };
+    $("shErr").textContent = "";
+    shaderUI(); save();
+  };
+  $("bShApply").onclick = apply;
+  code.addEventListener("keydown", e => {
+    if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); apply(); }
+    else if (e.key === "Tab" && !e.shiftKey) {   // Tab insère deux espaces ; Maj+Tab quitte le champ
+      e.preventDefault();
+      const a = code.selectionStart; code.setRangeText("  ", a, code.selectionEnd, "end");
+    }
+  });
+}
+
 /* ---------------- Liste des zones ----------------
    Ordre d'empilement : la dernière zone du tableau est dessinée par-dessus, donc affichée en haut. */
+const linkedTo = z => z.link ? zones.filter(o => o !== z && o.link && o.link.g === z.link.g) : [];
+function linkSync(z, ci) {   // le coin ci de z a bougé : le même sommet bouge sur les faces liées
+  if (!z.link) return;
+  const vi = CUBE_FACES[z.link.f].idx[ci];
+  for (const o of linkedTo(z)) {
+    const j = CUBE_FACES[o.link.f].idx.indexOf(vi);
+    if (j >= 0) { o.q[j] = z.q[ci].slice(); layout(o); }
+  }
+}
+function splitCube(c) {
+  const g = "g" + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), base = c.name || "Cube";
+  const conv = l => {   // un effet de volume n'a pas de sens sur une face seule : il devient un kaléidoscope
+    const L = JSON.parse(JSON.stringify(l));
+    if (CUBE_EFFECTS.has(L.type)) { L.type = "shader"; L.shader = shaderOf("kaleido"); }
+    return L;
+  };
+  const look = conv(lookOf(c)), at = zones.indexOf(c);
+  const made = CUBE_FACES.map((f, fi) => makeZone({
+    ...look, name: `${base}, ${["dessus", "gauche", "droite"][fi]}`, q: f.idx.map(k => c.v[k].slice()), feather: 0,
+    link: { g, f: fi }, looks: Object.fromEntries(Object.entries(c.looks).map(([k, l]) => [k, conv(l)]))
+  }));
+  removeZone(c);
+  zones = zones.filter(z => !made.includes(z)); zones.splice(Math.min(at, zones.length), 0, ...made);
+  select(made[0]); save();
+  toast("Le cube est séparé en trois faces liées");
+}
 function shapeUI() {   // un cube n'a ni grille, ni mode d'image, ni bords doux : ses sommets suffisent
   const cube = !!sel && sel.kind === "cube";
   for (const id of ["cWarp", "cFeather"]) $(id).closest("label").hidden = cube;
@@ -2119,6 +2528,8 @@ function shapeUI() {   // un cube n'a ni grille, ni mode d'image, ni bords doux 
     : "Déformée : l’image épouse la forme (objet courbe, projecteur de biais). Découpée : l’image garde ses proportions, la forme la découpe.";
   $("bFlat").parentElement.hidden = cube;
   $("cubeNote").hidden = !cube;
+  $("splitRow").hidden = !cube;
+  $("faceRow").hidden = !(sel && sel.link);
   $("cubeOpts").hidden = !cube; $("cubeOpts").disabled = !cube;
 }
 function zoneLabel(z) {
@@ -2130,10 +2541,11 @@ function zoneLabel(z) {
 function zoneMeta(z) {
   const parts = [];
   if (z.type === "media") parts.push(z.media === "camera" ? "caméra" : z.mname || "aucun fichier");
+  else if (z.type === "shader") parts.push("shader " + (SHADERS[z.shader && z.shader.id] ? SHADERS[z.shader.id].name.toLowerCase() : "personnalisé"));
   else if (z.name || z.kind === "cube") parts.push(NAMES[z.type].toLowerCase());
   if (z.kind === "cube") parts.unshift("cube");
   else parts.push(z.warp.nx > 2 ? `grille ${z.warp.nx} × ${z.warp.ny}` : "4 coins");
-  if (z.fit === "cut") parts.push("découpée");
+  if (z.fit === "cut" && z.kind !== "cube") parts.push("découpée");
   if (z.hidden) parts.unshift("masquée dans cette scène");
   const s = parts.join(", ");
   return s[0].toUpperCase() + s.slice(1);
@@ -2181,7 +2593,11 @@ function renderZoneList() {
   $("zoneOrder").hidden = zones.length === 0;
   $("zoneOrder").textContent = sel ? "Le premier plan est en haut de la liste." : "Choisis une zone dans la liste ou sur la scène pour la régler.";
   if (sel) $("zName").placeholder = sel.kind === "cube" ? "Cube" : NAMES[sel.type];
-  ol.querySelector('[aria-current="true"]')?.scrollIntoView({ block: "nearest" });
+  const cur = ol.querySelector('[aria-current="true"]');   // ne fait défiler que la liste, jamais le panneau
+  if (cur) {
+    const r = cur.getBoundingClientRect(), o = ol.getBoundingClientRect();
+    if (r.top < o.top) ol.scrollTop -= o.top - r.top; else if (r.bottom > o.bottom) ol.scrollTop += r.bottom - o.bottom;
+  }
 }
 function moveZone(z, d) {
   const i = zones.indexOf(z), j = i + d;
@@ -2203,7 +2619,7 @@ const fmtX = v => v.toLocaleString("fr-FR", { minimumFractionDigits: 2, maximumF
 function syncOutputs() {
   document.querySelectorAll("output[data-out]").forEach(o => {
     const v = +$(o.dataset.out).value;
-    o.textContent = o.dataset.fmt === "pct" ? Math.round(v * 100) + " %" : fmtX(v);
+    o.textContent = o.dataset.fmt === "pct" ? Math.round(v * 100) + " %" : o.dataset.fmt === "n" ? v.toLocaleString("fr-FR", { maximumFractionDigits: 2 }) : fmtX(v);
   });
 }
 $("panel").addEventListener("input", e => { if (e.target.type === "range") syncOutputs(); });
@@ -2339,7 +2755,7 @@ addEventListener("pointerdown", e => {
 stage.addEventListener("pointerdown", () => { if (ROLE === "control" && !document.body.classList.contains("show")) { selCorner = -1; selPt = null; layoutAll(); } });
 
 addEventListener("keydown", e => {
-  if (e.target.tagName === "SELECT" || e.target.tagName === "INPUT" && e.key !== "Escape") return;
+  if (e.target.tagName === "SELECT" || e.target.tagName === "TEXTAREA" || e.target.closest?.("dialog") || e.target.tagName === "INPUT" && e.key !== "Escape") return;
   const k = e.key.toLowerCase();
   const step = k === "pagedown" || k === "n" ? 1 : k === "pageup" || k === "p" ? -1 : 0;
   if (ROLE === "output") {   // la télécommande peut viser la fenêtre projecteur : on transmet au contrôle
@@ -2359,7 +2775,14 @@ addEventListener("keydown", e => {
     e.preventDefault();
     const st = e.shiftKey ? 10 : 1, dx = (k === "arrowleft" ? -st : k === "arrowright" ? st : 0) / VW, dy = (k === "arrowup" ? -st : k === "arrowdown" ? st : 0) / VH;
     if (selPt) { const D = sel.warp.d[selPt.j], p = D[selPt.i]; D[selPt.i] = [p[0] + dx, p[1] + dy]; }
-    else { const P = sel.kind === "cube" ? sel.v : sel.q; (selCorner >= 0 ? [selCorner] : P.map((_, i) => i)).forEach(i => { P[i] = [P[i][0] + dx, P[i][1] + dy]; }); }
+    else {
+      const P = sel.kind === "cube" ? sel.v : sel.q, idx = selCorner >= 0 ? [selCorner] : P.map((_, i) => i);
+      idx.forEach(i => { P[i] = [P[i][0] + dx, P[i][1] + dy]; });
+      if (sel.kind !== "cube") {
+        if (selCorner >= 0) linkSync(sel, selCorner);
+        else for (const o of linkedTo(sel)) { o.q = o.q.map(([x, y]) => [x + dx, y + dy]); layout(o); }
+      }
+    }
     layout(sel); save();
   } else if (k === "tab" && sel) { e.preventDefault(); selCorner = (selCorner + 1) % (sel.kind === "cube" ? 7 : 4); selPt = null; layoutAll(); }
 });
@@ -2396,8 +2819,9 @@ function saveScenes() {
 }
 
 /* --- contenu d'une zone et fondu enchaîné --- */
-const LOOK_KEYS = ["type", "pal", "dens", "speed", "size", "media", "mname", "mfit", "sound", "hidden"];
-const lookOf = z => Object.fromEntries(LOOK_KEYS.map(k => [k, z[k]]));
+const LOOK_KEYS = ["type", "pal", "dens", "speed", "size", "media", "mname", "mfit", "sound", "hidden", "shader", "cols"];
+// copie profonde du shader : modifier ses réglages dans une scène ne touche pas les autres
+const lookOf = z => Object.fromEntries(LOOK_KEYS.map(k => [k, k === "shader" && z.shader ? JSON.parse(JSON.stringify(z.shader)) : z[k]]));
 function sanitizeLooks(L) {
   const out = {};
   if (L && typeof L === "object") for (const [id, v] of Object.entries(L))
@@ -2419,7 +2843,9 @@ function dropGhost(z, gh) {
 // Applique un contenu à une zone. fade > 0 : l'ancienne animation continue en s'effaçant pendant que la nouvelle apparaît.
 function applyLook(z, look, fade) {
   const L = { ...lookOf(z), ...look };
-  const swapType = L.type !== z.type || L.media !== z.media, swapPal = L.pal !== z.pal, wasHidden = z.hidden;
+  if (L.pal === "custom" && !supportsCustom(L.type)) L.pal = "nature";   // les autres animations n'ont que les palettes
+  const swapType = L.type !== z.type || L.media !== z.media || (L.type === "shader" && (L.shader && L.shader.src) !== (z.shader && z.shader.src)),
+    swapPal = L.pal !== z.pal, wasHidden = z.hidden;
   if (fade > 0 && (swapType || swapPal) && z.alpha > 0) {
     const anim = z.anim; anim.z = lookOf(z);   // l'animation sortante garde ses propres réglages
     z.ghosts.push({ cv: z.cv, g: z.g, anim, tex: z.tex, a: z.alpha, w: z.w, h: z.h, t: z.t, cmode: z.cmode });
@@ -3003,7 +3429,7 @@ function applyState(m) {
     else {
       applyLook(z, { ...Object.fromEntries(LOOK_KEYS.map(k => [k, o[k]])), media: o.media ?? null, mname: o.mname || "", mfit: o.mfit || "cover", sound: !!o.sound, hidden: !!o.hidden }, fade);
       z.feather = o.feather; z.fit = o.fit || "warp"; z.name = o.name || ""; z.q = o.q.map(p => p.slice());
-      if (z.kind === "cube" && validCube(o)) z.v = o.v.map(p => p.slice());
+      if (z.kind === "cube" && validCube(o)) { z.v = o.v.map(p => p.slice()); z.cmap = o.cmap === "net" ? "net" : "screen"; }
       const W = o.warp || flatWarp(2, 2), rebuild = W.nx !== z.warp.nx || W.ny !== z.warp.ny;
       z.warp = cloneWarp(W);
       if (rebuild) buildPtHandles(z);
