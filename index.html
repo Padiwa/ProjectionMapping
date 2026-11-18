@@ -89,10 +89,14 @@ body.show #overlay, body.show #panel { display: none; }
 body.show { cursor: none; }
 
 /* Poignées : inchangées à l'œil, centrées par translate */
-.handle { position: absolute; width: 30px; height: 30px; translate: -50% -50%; border-radius: 50%; border: 2px solid var(--color-handle); background: color-mix(in oklab, var(--color-handle) 15%, transparent); pointer-events: auto; cursor: grab; touch-action: none; }
+.handle { position: absolute; z-index: 2; width: 30px; height: 30px; translate: -50% -50%; border-radius: 50%; border: 2px solid var(--color-handle); background: color-mix(in oklab, var(--color-handle) 15%, transparent); pointer-events: auto; cursor: grab; touch-action: none; }
 .handle.sel { background: var(--color-accent); border-color: var(--color-accent); }
-.handle.move { width: 44px; height: 44px; border-style: dashed; display: flex; align-items: center; justify-content: center; font-size: 20px; color: var(--color-handle); background: color-mix(in oklab, var(--color-stage) 55%, transparent); }
+.handle.move { z-index: 1; width: 44px; height: 44px; border-style: dashed; display: flex; align-items: center; justify-content: center; font-size: 20px; color: var(--color-handle); background: color-mix(in oklab, var(--color-stage) 55%, transparent); }
 .handle:active { cursor: grabbing; }
+/* petite zone : poignées plus petites, pour qu'elles ne se recouvrent pas */
+.handle.is-small { width: 18px; height: 18px; }
+.handle.move.is-small { width: 26px; height: 26px; font-size: 13px; }
+.zpoly.is-bad, .zpoly.is-sel.is-bad { stroke: var(--color-error); stroke-dasharray: 4 3; }
 .handle.perch { width: 24px; height: 24px; border-radius: 5px; border-color: var(--color-perch); background: color-mix(in oklab, var(--color-perch) 25%, transparent); }
 .handle.perch.sel { background: var(--color-perch); }
 .handle.pt { width: 18px; height: 18px; border-color: var(--color-accent); background: color-mix(in oklab, var(--color-accent) 18%, transparent); }
@@ -143,7 +147,11 @@ body.show { cursor: none; }
 .pane__head { display: flex; align-items: center; gap: var(--space-xs); min-height: 44px; padding: 0 var(--space-sm); border-bottom: 1px solid var(--color-rule); background: var(--color-paper); }
 .pane__head h2 { flex-shrink: 0; font-size: var(--text-sm); font-weight: 650; white-space: nowrap; }
 .pane__meta { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--color-muted); font-size: var(--text-xs); }
-.pane__tools { display: flex; flex-shrink: 0; gap: var(--space-2xs); margin-left: auto; }
+.pane__tools { display: flex; flex-shrink: 0; align-items: center; gap: var(--space-2xs); margin-left: auto; }
+.zoomctl { display: flex; align-items: center; gap: var(--space-3xs); }
+.zoomctl__val { min-width: 4.25rem; font-variant-numeric: tabular-nums; }
+.zoomctl__range { width: 7rem; height: 32px; margin: 0; accent-color: var(--color-accent); cursor: pointer; }
+body.panning, body.panning #stage { cursor: grabbing; }
 .pane__body { position: relative; flex: 1; min-height: 0; }
 .pane__body--src { margin: var(--space-sm); }
 #srcView { position: absolute; inset: 0; width: 100%; height: 100%; background: var(--color-stage); }
@@ -301,6 +309,8 @@ kbd { display: inline-block; min-width: 1.6em; padding: 0 var(--space-2xs); bord
   .pane__head { padding-block: var(--space-2xs); }
   .side--left, .side--right { border: 0; border-top: 1px solid var(--color-rule); overflow-y: auto; }
   .side--left > *, .sect--grow, .zlist--grow { flex: none; }
+  .zoomctl { display: none; }
+  .pane__tools { flex-wrap: wrap; flex-shrink: 1; }
   .zlist--scenes { max-height: none; }
 }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; } }
@@ -397,6 +407,10 @@ kbd { display: inline-block; min-width: 1.6em; padding: 0 var(--space-2xs); bord
       <div class="pane__tools">
         <button id="bSrc" class="btn btn--s" type="button" aria-pressed="true" title="Montre ou masque le panneau Source">Source</button>
         <button id="bPrev" class="btn btn--s" type="button" aria-pressed="true" hidden title="Coupe les animations dans cette fenêtre pour soulager l’ordinateur">Aperçu animé</button>
+        <div class="zoomctl" role="group" aria-label="Zoom de l’aperçu">
+          <input id="zoomRange" class="zoomctl__range" type="range" min="100" max="800" step="5" value="100" aria-label="Zoom de l’aperçu" title="Zoom de l’aperçu (molette)">
+          <button id="bZoomFit" class="btn btn--s zoomctl__val" type="button" title="Revenir à l’aperçu entier">100 %</button>
+        </div>
         <button id="bCal" class="btn btn--s" type="button" title="Masque les panneaux pour caler directement sur le mur (touche C)">Calage plein écran</button>
       </div>
     </div>
@@ -448,6 +462,7 @@ kbd { display: inline-block; min-width: 1.6em; padding: 0 var(--space-2xs); bord
 
         <fieldset class="group">
           <legend id="lgShape">Forme</legend>
+          <label class="field field--range" title="Largeur de la zone, en part de la largeur de la scène ; elle grandit ou rétrécit autour de son centre (aussi : Alt + molette sur l’aperçu)"><span>Largeur</span><input id="cScale" type="range" min="2" max="100" step="0.5"><output data-out="cScale" data-fmt="pc"></output></label>
           <div id="splitRow" class="stack" hidden>
             <button id="bSplit" class="btn" type="button" title="Transforme le cube en trois zones, une par face, dont les coins restent liés">Séparer les faces</button>
             <p class="note">Pour mettre une animation différente sur chaque face, par exemple un kaléidoscope centré sur chacune.</p>
@@ -523,6 +538,8 @@ kbd { display: inline-block; min-width: 1.6em; padding: 0 var(--space-2xs); bord
       <dt><kbd>E</kbd> ou double-clic</dt><dd>Lancer ou arrêter le spectacle</dd>
       <dt><kbd>C</kbd></dt><dd>Calage plein écran : masque les panneaux pour caler sur le mur</dd>
       <dt><kbd>Espace</kbd></dt><dd>Pause</dd>
+      <dt>Molette, <kbd>+</kbd> <kbd>−</kbd> <kbd>0</kbd></dt><dd>Zoomer ou dézoomer l’aperçu ; glisser le fond pour se déplacer</dd>
+      <dt><kbd>Alt</kbd> et molette</dt><dd>Agrandir ou réduire la zone choisie (comme la barre Largeur)</dd>
       <dt><kbd>G</kbd></dt><dd>Mire de calage</dd>
       <dt><kbd>F</kbd></dt><dd>Plein écran</dd>
       <dt><kbd>L</kbd></dt><dd>Lutin</dd>
@@ -2285,6 +2302,8 @@ const ROLE = new URLSearchParams(location.search).has("output") ? "output" : "co
 if (ROLE === "output") document.body.classList.add("output");
 // Taille et position de la scène. Côté contrôle relié à une sortie, la scène prend le format du projecteur.
 let VW = window.innerWidth, VH = window.innerHeight, VX = 0, VY = 0, outAspect = null;
+// zoom de l'aperçu (panneau Sortie seulement) : VZ est le zoom appliqué, 1 en spectacle et en calage plein écran
+let viewZoom = 1, viewPan = { x: 0, y: 0 }, VZ = 1, baseRect = null;
 function fitStage() {
   let w = window.innerWidth, h = window.innerHeight, x = 0, y = 0;
   // Contrôle avec ses panneaux : la scène est un aperçu dans le panneau Sortie, au format de l'écran final
@@ -2299,8 +2318,20 @@ function fitStage() {
     else { const nh = w / asp; oy += (h - nh) / 2; h = nh; }
     x = ox; y = oy;
   }
+  let clip = null;
+  VZ = 1;
+  if (panes) {
+    clip = ob.getBoundingClientRect(); baseRect = { x, y, w, h };
+    if (viewZoom > 1) {
+      VZ = viewZoom;
+      const cx = x + w / 2 + viewPan.x, cy = y + h / 2 + viewPan.y;
+      w *= VZ; h *= VZ; x = cx - w / 2; y = cy - h / 2;
+    }
+  }
   VW = Math.round(w); VH = Math.round(h); VX = Math.round(x); VY = Math.round(y);
-  for (const el of [stage, overlay]) Object.assign(el.style, { left: VX + "px", top: VY + "px", width: VW + "px", height: VH + "px" });
+  // zoomée, la scène dépasse du panneau Sortie : on la découpe à ses bords (la découpe arrête aussi les clics)
+  const cp = clip ? `inset(${clip.top - VY}px ${VX + VW - clip.right}px ${VY + VH - clip.bottom}px ${clip.left - VX}px)` : "";
+  for (const el of [stage, overlay]) Object.assign(el.style, { left: VX + "px", top: VY + "px", width: VW + "px", height: VH + "px", clipPath: cp });
 }
 fitStage();
 const KEY = "mapping-vivant-v1";
@@ -2439,7 +2470,8 @@ function compose() {
         g.bindTexture(g.TEXTURE_2D, L.tex);
         g.texImage2D(g.TEXTURE_2D, 0, g.RGBA, g.RGBA, g.UNSIGNED_BYTE, L.cv);   // envoyée une fois pour les trois faces
         g.uniform1f(uA, al);
-        for (const b of z.cvbos[L.cmode || z.cmode]) {
+        for (const [fi, b] of z.cvbos[L.cmode || z.cmode].entries()) {
+          if (!z.faces[fi].ok) continue;   // face aux coins croisés : on ne la dessine pas
           g.bindBuffer(g.ARRAY_BUFFER, b);
           g.enableVertexAttribArray(aP); g.vertexAttribPointer(aP, 2, g.FLOAT, false, 24, 0);
           g.enableVertexAttribArray(aT); g.vertexAttribPointer(aT, 2, g.FLOAT, false, 24, 8);
@@ -2470,6 +2502,7 @@ function compose() {
     g.enableVertexAttribArray(aG); g.vertexAttribPointer(aG, 2, g.FLOAT, false, 24, 16);
     const m = Math.max(1, Math.min(z.sw, z.sh));
     g.uniform2f(uFs, z.sw / m, z.sh / m); g.uniform1f(uFe, grid ? 0 : z.feather);
+    if (!z.convex) continue;   // coins croisés : rien plutôt qu'une image qui part à l'infini
     if (!grid) for (const gh of z.ghosts) { if (!gh.tex) gh.tex = newTex(); paint(gh.tex, gh.cv, gh.a); }   // fondu : l'ancien contenu s'efface
     if (a > 0) paint(z.tex, z.cv, a);
   }
@@ -2536,18 +2569,31 @@ function removeZone(z) {
 function setType(z, type) { z.anim?.dispose?.(); z.type = type; z.anim = new ANIMS[type](z); z.t = 0; }
 function px(z) { const W = VW, H = VH; return z.q.map(([x, y]) => [x * W, y * H]); }
 const fmt = p => p[0].toFixed(1) + "," + p[1].toFixed(1);
+// quadrilatère convexe ? (coins dans l'ordre, sans croisement) : sinon la perspective part à l'infini
+function convexQuad(P) {
+  let sign = 0;
+  for (let i = 0; i < 4; i++) {
+    const a = P[i], b = P[(i + 1) % 4], c = P[(i + 2) % 4];
+    const cr = (b[0] - a[0]) * (c[1] - b[1]) - (b[1] - a[1]) * (c[0] - b[0]);
+    if (Math.abs(cr) < 1e-9) return false;
+    if (sign && Math.sign(cr) !== sign) return false;
+    sign = Math.sign(cr);
+  }
+  return true;
+}
+const smallHandles = (z, small) => { z.handles.forEach(h => h.classList.toggle("is-small", small)); z.pts.forEach(p => p.el.classList.toggle("is-small", small)); };
 function layoutCube(z) {
   const P = z.v.map(([x, y]) => [x * VW, y * VH]), S_ = z === sel;
-  z.faces = CUBE_FACES.map(f => ({ k: f.k, rect: f.rect, H: homog(f.idx.map(k => z.v[k])) }));
+  z.faces = CUBE_FACES.map(f => ({ k: f.k, rect: f.rect, H: homog(f.idx.map(k => z.v[k])), ok: convexQuad(f.idx.map(k => P[k])) }));
   const d = (a, b) => Math.hypot(P[a][0] - P[b][0], P[a][1] - P[b][1]);
   const edges = [[0, 2], [2, 3], [3, 1], [1, 0], [1, 4], [4, 6], [6, 3], [2, 5], [5, 6]];
-  const S = clamp(Math.round(edges.reduce((s, [a, b]) => s + d(a, b), 0) / edges.length), 20, 1200);
+  const S = clamp(Math.round(edges.reduce((s, [a, b]) => s + d(a, b), 0) / edges.length / VZ), 20, 1200);
   const xs = z.v.map(p => p[0]), ys = z.v.map(p => p[1]);
   const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
   z.bb = [x0 * VW, y0 * VH, Math.max(1, (x1 - x0) * VW), Math.max(1, (y1 - y0) * VH)];
   z.cmode = cubeMode(z);
   // patron : 2 × 2 faces ; vue du projecteur : la boîte englobante de la silhouette
-  const w = z.cmode === "net" ? 2 * S : clamp(Math.round(z.bb[2]), 40, 2400), h = z.cmode === "net" ? 2 * S : clamp(Math.round(z.bb[3]), 40, 2400);
+  const w = z.cmode === "net" ? 2 * S : clamp(Math.round(z.bb[2] / VZ), 40, 2400), h = z.cmode === "net" ? 2 * S : clamp(Math.round(z.bb[3] / VZ), 40, 2400);
   if (z.w !== w || z.h !== h) {
     z.w = w; z.h = h;
     z.cv.width = Math.round(w * DPR); z.cv.height = Math.round(h * DPR);
@@ -2557,7 +2603,8 @@ function layoutCube(z) {
   z.q = [[x0, y0], [x1, y0], [x1, y1], [x0, y1]]; z.H = homog(z.q);
   if (GL) z.meshDirty = true;
   z.poly.setAttribute("points", [0, 2, 5, 6, 4, 1].map(k => fmt(P[k])).join(" "));
-  z.poly.setAttribute("class", (S_ ? "zpoly is-sel" : "zpoly") + (z.hidden ? " is-hidden" : ""));
+  z.poly.setAttribute("class", (S_ ? "zpoly is-sel" : "zpoly") + (z.hidden ? " is-hidden" : "") + (z.faces.every(f => f.ok) ? "" : " is-bad"));
+  smallHandles(z, S * VZ < 70);   // taille à l'écran, zoom compris
   z.mesh.setAttribute("d", [[1, 3], [3, 2], [3, 6]].map(([a, b]) => `M${P[a][0].toFixed(1)} ${P[a][1].toFixed(1)}L${P[b][0].toFixed(1)} ${P[b][1].toFixed(1)}`).join(""));
   z.mesh.setAttribute("class", S_ ? "zmesh" : "zmesh is-dim");
   const top = [0, 2, 3, 1].reduce((s, k) => [s[0] + P[k][0] / 4, s[1] + P[k][1] / 4], [0, 0]);   // ✥ au milieu du dessus
@@ -2585,7 +2632,7 @@ function layout(z) {
     z.bb = [x0, y0, Math.max(1, x1 - x0), Math.max(1, y1 - y0)];
     w = z.bb[2]; h = z.bb[3];
   }
-  w = clamp(Math.round(w), 40, 2400); h = clamp(Math.round(h), 40, 2400);
+  w = clamp(Math.round(w / VZ), 40, 2400); h = clamp(Math.round(h / VZ), 40, 2400);
   if (z.w !== w || z.h !== h) {
     z.w = w; z.h = h;
     z.cv.width = Math.round(w * DPR); z.cv.height = Math.round(h * DPR);
@@ -2599,7 +2646,9 @@ function layout(z) {
   for (let k = 0; k < N; k++) border.push(warpPx(z, 1 - k / N, 1));
   for (let k = 0; k < N; k++) border.push(warpPx(z, 0, 1 - k / N));
   z.poly.setAttribute("points", border.map(fmt).join(" "));
-  z.poly.setAttribute("class", (S ? "zpoly is-sel" : "zpoly") + (z.hidden ? " is-hidden" : ""));
+  z.convex = convexQuad(q);
+  z.poly.setAttribute("class", (S ? "zpoly is-sel" : "zpoly") + (z.hidden ? " is-hidden" : "") + (z.convex ? "" : " is-bad"));
+  smallHandles(z, Math.min(z.sw, z.sh) < 90);
   // lignes intérieures de la grille (zone sélectionnée seulement)
   let path = "";
   if (S && (W.nx > 2 || W.ny > 2)) {
@@ -2669,7 +2718,7 @@ function select(z) {
     $("cWarp").value = z.warp.nx; $("zName").value = z.name;
     press($("zHide"), z.hidden); $("zHide").textContent = z.hidden ? "Masquée dans cette scène" : "Masquer dans cette scène";
   }
-  mediaUI(); shapeUI(); shaderUI(); colorsUI(); syncOutputs(); renderZoneList();
+  mediaUI(); shapeUI(); shaderUI(); colorsUI(); if (z) scaleUI(); syncOutputs(); renderZoneList();
   layoutAll();
 }
 document.querySelectorAll("[data-add]").forEach(b => b.onclick = () => {
@@ -3123,7 +3172,7 @@ const fmtX = v => v.toLocaleString("fr-FR", { minimumFractionDigits: 2, maximumF
 function syncOutputs() {
   document.querySelectorAll("output[data-out]").forEach(o => {
     const v = +$(o.dataset.out).value;
-    o.textContent = o.dataset.fmt === "pct" ? Math.round(v * 100) + " %" : o.dataset.fmt === "n" ? v.toLocaleString("fr-FR", { maximumFractionDigits: 2 }) : fmtX(v);
+    o.textContent = o.dataset.fmt === "pct" ? Math.round(v * 100) + " %" : o.dataset.fmt === "n" ? v.toLocaleString("fr-FR", { maximumFractionDigits: 2 }) : o.dataset.fmt === "pc" ? Math.round(v) + "\u202f%" : fmtX(v);
   });
 }
 $("panel").addEventListener("input", e => { if (e.target.type === "range") syncOutputs(); });
@@ -3242,6 +3291,73 @@ addEventListener("pointerdown", e => {
   if (e.pointerType !== "touch" || e.target.closest("#panel") || e.target.classList.contains("handle")) return;
   const n = Date.now(); if (n - lastTap < 320) flip(); lastTap = n;
 });
+/* Zoom de l'aperçu : molette sur la sortie (centrée sur la souris), boutons − / 100 % / +,
+   déplacement en glissant le fond quand l'aperçu est zoomé (ou avec le bouton du milieu). */
+function setZoom(z, at) {
+  if (!baseRect) return;
+  z = clamp(z, 1, 8);
+  const p = at || [VX + VW / 2, VY + VH / 2], u = (p[0] - VX) / VW, v = (p[1] - VY) / VH;
+  const w1 = baseRect.w * z, h1 = baseRect.h * z;
+  viewZoom = z;
+  viewPan = z === 1 ? { x: 0, y: 0 } : { x: p[0] - u * w1 + w1 / 2 - (baseRect.x + baseRect.w / 2), y: p[1] - v * h1 + h1 / 2 - (baseRect.y + baseRect.h / 2) };
+  clampPan(); relayout(); zoomUI();
+}
+function clampPan() {
+  const mx = baseRect.w * (viewZoom - 1) / 2 + baseRect.w * .25, my = baseRect.h * (viewZoom - 1) / 2 + baseRect.h * .25;
+  viewPan.x = clamp(viewPan.x, -mx, mx); viewPan.y = clamp(viewPan.y, -my, my);
+}
+function zoomUI() { $("bZoomFit").textContent = Math.round(viewZoom * 100) + "\u202f%"; $("zoomRange").value = Math.round(viewZoom * 100); }
+// largeur d'une zone (cube séparé : les trois faces ensemble), en % de la largeur de la scène
+function zoneWidth(z) {
+  const xs = [z, ...linkedTo(z)].flatMap(o => (o.kind === "cube" ? o.v : o.q).map(p => p[0]));
+  return (Math.max(...xs) - Math.min(...xs)) * 100;
+}
+function scaleUI() { if (sel) { $("cScale").value = zoneWidth(sel).toFixed(1); syncOutputs(); } }
+// mise à l'échelle d'une zone (et des faces liées d'un cube séparé) autour de son centre
+function scaleZone(z, f) {
+  const grp = [z, ...linkedTo(z)], pts = grp.flatMap(o => o.kind === "cube" ? o.v : o.q);
+  const c = [pts.reduce((s, p) => s + p[0], 0) / pts.length, pts.reduce((s, p) => s + p[1], 0) / pts.length];
+  for (const o of grp) {
+    const P = o.kind === "cube" ? o.v : o.q;
+    P.forEach((p, i) => { P[i] = [c[0] + (p[0] - c[0]) * f, c[1] + (p[1] - c[1]) * f]; });
+    o.warp.d = o.warp.d.map(r => r.map(([dx, dy]) => [dx * f, dy * f]));
+    layout(o);
+  }
+  save();
+}
+if (ROLE === "control") {
+  $("zoomRange").addEventListener("input", () => setZoom(+$("zoomRange").value / 100));
+  $("bZoomFit").onclick = () => setZoom(1);
+  $("cScale").addEventListener("input", () => {
+    if (!sel) return;
+    const cur = zoneWidth(sel), want = +$("cScale").value;
+    if (cur > 0 && want > 0) scaleZone(sel, want / cur);
+  });
+  zoomUI();
+  const overStage = e => { if (!baseRect || document.body.classList.contains("show") || document.body.classList.contains("cal")) return false;
+    const r = $("outBody").getBoundingClientRect(); return e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom; };
+  addEventListener("wheel", e => {
+    if (!overStage(e)) return;
+    e.preventDefault();
+    const k = Math.exp(-Math.sign(e.deltaY) * Math.min(Math.abs(e.deltaY), 120) / 600);
+    if (e.altKey) { if (sel) scaleZone(sel, k); }   // Alt + molette : taille de la zone choisie
+    else setZoom(viewZoom * k, [e.clientX, e.clientY]);
+  }, { passive: false });
+  let pan = null;
+  addEventListener("pointerdown", e => {
+    const bg = e.target === stage || e.target === $("gl") || e.target === $("fx");
+    if (!overStage(e) || drawMode || !(e.button === 1 || (e.button === 0 && bg && viewZoom > 1))) return;
+    e.preventDefault();
+    pan = { x: e.clientX, y: e.clientY, p0: { ...viewPan } };
+    document.body.classList.add("panning");
+  });
+  addEventListener("pointermove", e => {
+    if (!pan) return;
+    viewPan = { x: pan.p0.x + e.clientX - pan.x, y: pan.p0.y + e.clientY - pan.y }; clampPan(); relayout();
+  });
+  const endPan = () => { if (pan) { pan = null; document.body.classList.remove("panning"); } };
+  addEventListener("pointerup", endPan); addEventListener("pointercancel", endPan);
+}
 stage.addEventListener("pointerdown", () => { if (ROLE === "control" && !document.body.classList.contains("show")) { selCorner = -1; selPt = null; layoutAll(); } });
 
 addEventListener("keydown", e => {
@@ -3258,6 +3374,9 @@ addEventListener("keydown", e => {
   if (k === "escape" && document.body.classList.contains("show")) setShow(false);
   else if (k === "escape" && document.body.classList.contains("cal")) setCal(false);
   else if (k === "c") setCal(!document.body.classList.contains("cal"));
+  else if (k === "+" || k === "=") setZoom(viewZoom * 1.5);
+  else if (k === "-") setZoom(viewZoom / 1.5);
+  else if (k === "0") setZoom(1);
   else if (k === "e") toggleShow();
   else if (k === "f") toggleFull();
   else if (k === "g") $("bGrid").click();
@@ -3471,7 +3590,7 @@ if (ROLE === "control") {
 /* ---------------- Sauvegarde ---------------- */
 function save() {
   if (ROLE === "output") return;   // la sortie ne fait que suivre le contrôle
-  renderZoneList();
+  renderZoneList(); scaleUI();
   try { localStorage.setItem(KEY, JSON.stringify(zones.map(zoneData))); } catch (e) {}
 }
 function load() {
@@ -3487,8 +3606,10 @@ if (ROLE === "control") { srcUI(true); loadScenes(); if (!load()) defaults(); se
 
 /* ---------------- Lutin de Noël ---------------- */
 const fx = document.getElementById("fx"), fg = fx.getContext("2d");
+let FXK = DPR;   // pixels de rendu par pixel d'écran : moins quand l'aperçu est zoomé
 function sizeFx() {
-  fx.width = Math.round(VW * DPR); fx.height = Math.round(VH * DPR);
+  FXK = DPR / VZ;
+  fx.width = Math.round(VW * FXK); fx.height = Math.round(VH * FXK);
   if (GL) { glc.width = fx.width; glc.height = fx.height; }
 }
 sizeFx();
@@ -4019,7 +4140,7 @@ function frame(now) {
     if (!GL) feather(g, w, h, z.feather);   // avec WebGL, les bords doux sont faits dans le shader
   }
   if (ROLE === "control") sceneTick(real);
-  fg.setTransform(DPR, 0, 0, DPR, 0, 0);
+  fg.setTransform(FXK, 0, 0, FXK, 0, 0);
   fg.clearRect(0, 0, VW, VH);
   if (elfCfg.on && plats().length && !still) {
     if (!paused) elfUpdate(dt);
