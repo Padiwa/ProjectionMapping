@@ -384,6 +384,7 @@ kbd { display: inline-block; min-width: 1.6em; padding: 0 var(--space-2xs); bord
         <button class="menu__item" type="button" data-add="shader">Shader : code GLSL</button>
         <hr class="menu__sep">
         <button class="menu__item" type="button" data-add="cube">Cube : trois faces liées</button>
+        <button class="menu__item" type="button" data-add="dice">Dé : un cube aux faces à points</button>
         <button class="menu__item" type="button" data-add="cube3d">Cube avec un objet 3D à l’intérieur</button>
       </div>
       <ol id="zoneList" class="zlist zlist--grow" aria-labelledby="zonesTitle"></ol>
@@ -433,7 +434,7 @@ kbd { display: inline-block; min-width: 1.6em; padding: 0 var(--space-2xs); bord
           <legend id="lgContent">Contenu</legend>
           <button id="zHide" class="btn btn--wide" type="button" aria-pressed="false" title="La zone garde sa place mais ne projette rien dans cette scène">Masquer dans cette scène</button>
           <label class="field"><span>Animation</span>
-            <select id="cType"><option value="birds">Oiseaux</option><option value="fish">Poissons</option><option value="flowers">Fleurs</option><option value="butterflies">Papillons</option><option value="jelly">Méduses</option><option value="fireflies">Lucioles</option><option value="petals">Pluie de pétales</option><option value="tree">Sapin illuminé</option><option value="solar">Système solaire</option><option value="media">Média</option><option value="shader">Shader</option><optgroup id="cubeOpts" label="Effets de volume"><option value="cubeEdges" data-cube>Arêtes lumineuses</option><option value="cubeLight" data-cube>Lumière tournante</option><option value="cubeSeq" data-cube>Faces en séquence</option><option value="cubeWire" data-cube>Fil de fer</option><option value="cubeFlip" data-cube>Faces qui pivotent</option><option value="scene3d" data-cube>Scène 3D (objet dans le cube)</option></optgroup></select></label>
+            <select id="cType"><option value="birds">Oiseaux</option><option value="fish">Poissons</option><option value="flowers">Fleurs</option><option value="butterflies">Papillons</option><option value="jelly">Méduses</option><option value="fireflies">Lucioles</option><option value="petals">Pluie de pétales</option><option value="tree">Sapin illuminé</option><option value="solar">Système solaire</option><option value="media">Média</option><option value="shader">Shader</option><optgroup id="cubeOpts" label="Effets de volume"><option value="cubeEdges" data-cube>Arêtes lumineuses</option><option value="cubeLight" data-cube>Lumière tournante</option><option value="cubeSeq" data-cube>Faces en séquence</option><option value="cubeWire" data-cube>Fil de fer</option><option value="cubeFlip" data-cube>Faces qui pivotent</option><option value="dice" data-cube>Dé</option><option value="scene3d" data-cube>Scène 3D (objet dans le cube)</option></optgroup></select></label>
           <div id="mediaCtl" class="media">
             <div class="duo"><button id="bPick" class="btn" type="button">Choisir un fichier…</button><button id="bCam" class="btn" type="button" aria-pressed="false">Caméra</button></div>
             <p id="mName" class="note"></p>
@@ -441,6 +442,12 @@ kbd { display: inline-block; min-width: 1.6em; padding: 0 var(--space-2xs); bord
             <button id="bSound" class="btn" type="button" aria-pressed="false" title="Le son sort de la fenêtre projecteur si elle est ouverte, sinon de celle-ci">Son coupé</button>
           </div>
           <input type="file" id="fMedia" accept="video/*,image/*" hidden>
+          <div id="diceCtl" class="media" hidden>
+            <button id="bRoll" class="btn btn--primary btn--wide" type="button">Lancer le dé</button>
+            <p id="diceRes" class="note" role="status"></p>
+            <label class="field"><span>Lancer seul</span><select id="diceAuto"><option value="0">Non</option><option value="5">Toutes les 5 s</option><option value="10">Toutes les 10 s</option><option value="20">Toutes les 20 s</option><option value="60">Toutes les minutes</option></select></label>
+            <p class="note">Touche D : lance tous les dés, aussi depuis la fenêtre projecteur. Teintes : 1 la face, 2 les points, 3 les arêtes.</p>
+          </div>
           <div id="s3dCtl" class="media" hidden>
             <div class="duo"><button id="bModel" class="btn" type="button" title="Un fichier .glb (modèle 3D avec ses animations)">Charger un modèle…</button><button id="bModelDemo" class="btn" type="button">Démonstration</button></div>
             <p id="s3dName" class="note"></p>
@@ -560,6 +567,7 @@ kbd { display: inline-block; min-width: 1.6em; padding: 0 var(--space-2xs); bord
       <dt><kbd>G</kbd></dt><dd>Mire de calage</dd>
       <dt><kbd>F</kbd></dt><dd>Plein écran</dd>
       <dt><kbd>L</kbd></dt><dd>Lutin</dd>
+      <dt><kbd>D</kbd></dt><dd>Lancer les dés</dd>
       <dt><kbd>Page suiv.</kbd> ou <kbd>N</kbd></dt><dd>Scène suivante, aussi depuis la fenêtre projecteur ou une télécommande de présentation</dd>
       <dt><kbd>Page préc.</kbd> ou <kbd>P</kbd></dt><dd>Scène précédente</dd>
       <dt><kbd>Flèches</kbd></dt><dd>Déplace d’un pixel le coin ou le point choisi, sinon toute la zone</dd>
@@ -1670,7 +1678,7 @@ const CUBE_FACES = [
 ];
 // « net » : patron déplié, chaque face a sa case (effets de volume, mire, mode Patron).
 // « screen » : vue du projecteur, l'animation couvre la silhouette du cube et passe par toutes les arêtes.
-const CUBE_EFFECTS = new Set(["cubeEdges", "cubeLight", "cubeSeq", "cubeWire", "cubeFlip"]);
+const CUBE_EFFECTS = new Set(["cubeEdges", "cubeLight", "cubeSeq", "cubeWire", "cubeFlip", "dice"]);
 // la scène 3D est toujours en vue du projecteur : c'est depuis lui qu'elle est calculée
 const cubeMode = z => grid || CUBE_EFFECTS.has(z.type) || (z.cmap === "net" && z.type !== "scene3d") ? "net" : "screen";
 const cubeNet = w => { const S = w / 2; return [{ k: "top", x: 0, y: 0, s: S }, { k: "left", x: 0, y: S, s: S }, { k: "right", x: S, y: S, s: S }]; };
@@ -1788,6 +1796,65 @@ class CubeFlip {
       g.globalAlpha = 1; g.strokeStyle = cols[(c + 1) % cols.length]; g.lineWidth = Math.max(2, S * .03 * this.z.size);
       const m = S * (.18 + .12 * Math.sin(this.t * 1.3 + i)); g.strokeRect(-S / 2 + m, -S / 2 + m, S - 2 * m, S - 2 * m);
       g.restore();
+    });
+  }
+}
+
+/* Dé : les trois faces visibles montrent leurs points, comme un vrai dé.
+   Les valeurs viennent d'une orientation réelle d'un dé (faces opposées = 7, 1-2-3 dans le sens direct) :
+   les trois faces visibles sont toujours un coin possible. Le tirage est fait par la fenêtre de contrôle et
+   transmis avec l'heure du lancer, si bien que l'aperçu et le projecteur roulent et s'arrêtent ensemble. */
+const DICE_PAL = { nature: ["#f6f2e9", "#d01c2a", "#3c3c3c"], neon: ["#10142a", "#29f0ff", "#ff3fd0"], mono: ["#ffffff", "#111111", "#8c8c8c"] };
+const diceCols = z => z.pal === "custom" && validCols(z.cols) ? z.cols : DICE_PAL[z.pal] || DICE_PAL.nature;
+const DICE_DIR = [[0, 1, 0], [0, 0, 1], [1, 0, 0], [-1, 0, 0], [0, 0, -1], [0, -1, 0]];   // faces 1 à 6 du dé posé droit
+const DICE_PIPS = { 1: [[0, 0]], 2: [[-1, -1], [1, 1]], 3: [[-1, -1], [0, 0], [1, 1]], 4: [[-1, -1], [1, -1], [-1, 1], [1, 1]],
+  5: [[-1, -1], [1, -1], [0, 0], [-1, 1], [1, 1]], 6: [[-1, -1], [1, -1], [-1, 0], [1, 0], [-1, 1], [1, 1]] };
+function diceThrow(r) {   // une orientation au hasard parmi les 24 : valeurs du dessus, de la face gauche (+z) et de la face droite (+x)
+  const val = d => DICE_DIR.findIndex(e => e[0] === d[0] && e[1] === d[1] && e[2] === d[2]) + 1;
+  const t = DICE_DIR[Math.floor(r() * 6)], perp = DICE_DIR.filter(d => d[0] * t[0] + d[1] * t[1] + d[2] * t[2] === 0);
+  const l = perp[Math.floor(r() * 4)], rt = [t[1] * l[2] - t[2] * l[1], t[2] * l[0] - t[0] * l[2], t[0] * l[1] - t[1] * l[0]].map(v => v + 0);
+  return [val(t), val(l), val(rt)];
+}
+const seeded = n => () => { n = (n + 0x6D2B79F5) | 0; let t = Math.imul(n ^ (n >>> 15), 1 | n); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+function sanitizeDice(o) {
+  const d = o && typeof o === "object" ? o : {}, okv = Array.isArray(d.vals) && d.vals.length === 3 && d.vals.every(v => Number.isInteger(v) && v >= 1 && v <= 6);
+  return { vals: okv ? d.vals.slice() : [1, 2, 3], rots: Array.isArray(d.rots) && d.rots.length === 3 ? d.rots.map(v => (Number.isInteger(v) ? ((v % 4) + 4) % 4 : 0)) : [0, 0, 0],
+    seed: Number.isInteger(d.seed) ? d.seed : 1, at: Number.isFinite(d.at) ? d.at : 0, auto: [0, 5, 10, 20, 60].includes(d.auto) ? d.auto : 0 };
+}
+const diceDur = z => 2000 / clamp(z.speed || 1, .25, 4);
+class Dice {
+  constructor(z) { this.z = z; }
+  update() {}
+  face(g, f, v, rot, cols, sc, shade) {   // une face : fond, arêtes, points ; sc = écrasement pendant un basculement
+    const S = f.s, size = clamp(this.z.size, .5, 1.6);
+    g.save(); g.translate(f.x + S / 2, f.y + S / 2);
+    if (f.k === "top") g.scale(1, sc); else g.scale(sc, 1);
+    g.fillStyle = cols[0]; g.fillRect(-S / 2, -S / 2, S, S);
+    const lw = S * .04; g.strokeStyle = cols[2]; g.lineWidth = lw; g.strokeRect(-S / 2 + lw / 2, -S / 2 + lw / 2, S - lw, S - lw);
+    g.rotate(rot * Math.PI / 2);
+    const d = S * .26, rp = S * .085 * size * (v === 1 ? 1.35 : 1);
+    g.fillStyle = cols[1];
+    for (const [x, y] of DICE_PIPS[v]) { g.beginPath(); g.arc(x * d, y * d, rp, 0, TAU); g.fill(); }
+    if (shade > 0) { g.fillStyle = `rgba(0,0,0,${shade})`; g.fillRect(-S, -S, 2 * S, 2 * S); }
+    g.restore();
+  }
+  draw(g, w) {
+    const F = cubeNet(w), cols = diceCols(this.z), D = this.z.dice || sanitizeDice(null);
+    const dur = diceDur(this.z), p = D.at ? (Date.now() - D.at) / dur : 1;
+    if (p >= 1 || p < 0) {
+      F.forEach((f, i) => this.face(g, f, D.vals[i], D.rots[i], cols, 1, 0));
+      const land = (Date.now() - D.at - dur) / 400;   // petit éclat à l'arrêt
+      if (D.at && land >= 0 && land < 1) { g.globalAlpha = .35 * (1 - land); g.fillStyle = cols[1]; F.forEach(f => g.fillRect(f.x, f.y, f.s, f.s)); g.globalAlpha = 1; }
+      return;
+    }
+    // le dé roule : des faces au hasard (les mêmes dans chaque fenêtre), de plus en plus lentement
+    const N = 10, phi = N * (1 - Math.pow(1 - p, 2.2)), k = Math.min(N, Math.floor(phi)), fr = phi - k;
+    const at = j => (j >= N ? { vals: D.vals, rots: D.rots } : (r => ({ vals: diceThrow(r), rots: [0, 1, 2].map(() => Math.floor(r() * 4)) }))(seeded(D.seed * 31 + j)));
+    const cur = at(k), next = at(k + 1);
+    F.forEach((f, i) => {
+      const lag = i * .12, x = clamp((fr - .55 - lag * .3) / .4, 0, 1), sc = k >= N ? 1 : Math.abs(Math.cos(x * Math.PI));
+      const st = x > .5 && k < N ? next : cur;
+      this.face(g, f, st.vals[i], st.rots[i], cols, Math.max(.04, sc), (1 - sc) * .45);
     });
   }
 }
@@ -2528,8 +2595,8 @@ class Scene3D {
   }
 }
 
-const ANIMS = { birds: Birds, fish: Fish, flowers: Flowers, butterflies: Butterflies, jelly: Jelly, fireflies: Fireflies, petals: Petals, tree: Tree, solar: Solar, media: Media, cubeEdges: CubeEdges, cubeLight: CubeLight, cubeSeq: CubeSeq, cubeWire: CubeWire, cubeFlip: CubeFlip, shader: Shader, scene3d: Scene3D };
-const NAMES = { birds: "Oiseaux", fish: "Poissons", flowers: "Fleurs", butterflies: "Papillons", jelly: "Méduses", fireflies: "Lucioles", petals: "Pétales", tree: "Sapin", solar: "Système solaire", media: "Média", cubeEdges: "Arêtes lumineuses", cubeLight: "Lumière tournante", cubeSeq: "Faces en séquence", cubeWire: "Fil de fer", cubeFlip: "Faces qui pivotent", shader: "Shader", scene3d: "Scène 3D" };
+const ANIMS = { birds: Birds, fish: Fish, flowers: Flowers, butterflies: Butterflies, jelly: Jelly, fireflies: Fireflies, petals: Petals, tree: Tree, solar: Solar, media: Media, cubeEdges: CubeEdges, cubeLight: CubeLight, cubeSeq: CubeSeq, cubeWire: CubeWire, cubeFlip: CubeFlip, dice: Dice, shader: Shader, scene3d: Scene3D };
+const NAMES = { birds: "Oiseaux", fish: "Poissons", flowers: "Fleurs", butterflies: "Papillons", jelly: "Méduses", fireflies: "Lucioles", petals: "Pétales", tree: "Sapin", solar: "Système solaire", media: "Média", cubeEdges: "Arêtes lumineuses", cubeLight: "Lumière tournante", cubeSeq: "Faces en séquence", cubeWire: "Fil de fer", cubeFlip: "Faces qui pivotent", dice: "Dé", shader: "Shader", scene3d: "Scène 3D" };
 
 /* ---------------- Homographie (CSS matrix3d) ---------------- */
 function adj(m) { return [m[4]*m[8]-m[5]*m[7], m[2]*m[7]-m[1]*m[8], m[1]*m[5]-m[2]*m[4], m[5]*m[6]-m[3]*m[8], m[0]*m[8]-m[2]*m[6], m[2]*m[3]-m[0]*m[5], m[3]*m[7]-m[4]*m[6], m[1]*m[6]-m[0]*m[7], m[0]*m[4]-m[1]*m[3]]; }
@@ -2583,7 +2650,7 @@ function fitStage() {
 fitStage();
 const KEY = "mapping-vivant-v1";
 // Propriétés d'une zone qui sont sauvegardées, exportées, dupliquées et envoyées à la sortie
-const ZKEYS = ["type", "pal", "dens", "speed", "size", "feather", "fit", "q", "warp", "media", "mname", "mfit", "sound", "name", "hidden", "looks", "kind", "v", "shader", "cmap", "cols", "link", "s3d"];
+const ZKEYS = ["type", "pal", "dens", "speed", "size", "feather", "fit", "q", "warp", "media", "mname", "mfit", "sound", "name", "hidden", "looks", "kind", "v", "shader", "cmap", "cols", "link", "s3d", "dice"];
 const zoneData = z => Object.fromEntries(ZKEYS.map(k => [k, z[k]]));
 const isPt = p => Array.isArray(p) && p.length === 2 && p.every(Number.isFinite);
 const validWarp = w => !!w && Number.isInteger(w.nx) && Number.isInteger(w.ny) && w.nx >= 2 && w.nx <= 6 && w.ny >= 2 && w.ny <= 6 &&
@@ -2781,6 +2848,7 @@ function makeZone(o) {
     : null;
   if (z.type === "shader") ensureShader(z);
   z.s3d = sanitizeS3d(o.s3d);
+  z.dice = sanitizeDice(o.dice);
   if (typeof z.media !== "string") z.media = null;
   z.mname = String(z.mname || ""); z.sound = !!z.sound; z.name = String(z.name || "").slice(0, 40);
   z.hidden = !!z.hidden; z.looks = sanitizeLooks(o.looks); z.alpha = z.hidden ? 0 : 1; z.ghosts = [];
@@ -2966,15 +3034,15 @@ function select(z) {
     $("cWarp").value = z.warp.nx; $("zName").value = z.name;
     press($("zHide"), z.hidden); $("zHide").textContent = z.hidden ? "Masquée dans cette scène" : "Masquer dans cette scène";
   }
-  mediaUI(); shapeUI(); shaderUI(); s3dUI(); colorsUI(); if (z) scaleUI(); syncOutputs(); renderZoneList();
+  mediaUI(); shapeUI(); shaderUI(); s3dUI(); diceUI(); colorsUI(); if (z) scaleUI(); syncOutputs(); renderZoneList();
   layoutAll();
 }
 document.querySelectorAll("[data-add]").forEach(b => b.onclick = () => {
   $("addMenu").hidePopover?.();
   const n = zones.length, ox = (n % 4) * .05, oy = (n % 3) * .05;
-  const cube3d = b.dataset.add === "cube3d";
-  const z = makeZone(b.dataset.add === "cube" || cube3d
-    ? { kind: "cube", type: cube3d ? "scene3d" : "cubeEdges", cmap: "screen", v: CUBE_V.map(([x, y]) => [x + ox, y + oy]), q: [[0, 0], [1, 0], [1, 1], [0, 1]] }
+  const cube3d = b.dataset.add === "cube3d", dice = b.dataset.add === "dice";
+  const z = makeZone(b.dataset.add === "cube" || cube3d || dice
+    ? { kind: "cube", type: cube3d ? "scene3d" : dice ? "dice" : "cubeEdges", cmap: "screen", v: CUBE_V.map(([x, y]) => [x + ox, y + oy]), q: [[0, 0], [1, 0], [1, 1], [0, 1]] }
     : { type: b.dataset.add, q: [[.3 + ox, .25 + oy], [.62 + ox, .25 + oy], [.62 + ox, .62 + oy], [.3 + ox, .62 + oy]] });
   select(z); showTab("zones"); save();
   if (z.type === "media") pickMedia();
@@ -2983,7 +3051,7 @@ ctl.type.onchange = () => {
   if (!sel) return;
   if (ctl.type.value === "shader") ensureShader(sel);
   if (sel.pal === "custom" && !supportsCustom(ctl.type.value)) { sel.pal = "nature"; ctl.pal.value = "nature"; }
-  setType(sel, ctl.type.value); layout(sel); mediaUI(); shapeUI(); shaderUI(); s3dUI(); colorsUI(); save();
+  setType(sel, ctl.type.value); layout(sel); mediaUI(); shapeUI(); shaderUI(); s3dUI(); diceUI(); colorsUI(); save();
 };
 /* --- zone Média --- */
 let pickFor = null;
@@ -2992,7 +3060,7 @@ function mediaUI() {
   const m = !!sel && sel.type === "media";
   $("mediaCtl").style.display = m ? "" : "none";
   ctl.pal.closest("label").style.display = m ? "none" : "";
-  ctl.dens.closest("label").style.display = m || (sel && sel.type === "scene3d") ? "none" : "";
+  ctl.dens.closest("label").style.display = m || (sel && (sel.type === "scene3d" || sel.type === "dice")) ? "none" : "";
   if (!m) return;
   $("mName").textContent = sel.media === "camera" ? "Source : caméra" : sel.media ? "Fichier : " + (sel.mname || "?") : "Aucun média choisi";
   press($("bCam"), sel.media === "camera");
@@ -3020,6 +3088,7 @@ ctl.pal.onchange = () => { if (sel) { sel.pal = ctl.pal.value; sel.anim.recolor?
 function effCols(z) {   // les trois couleurs réellement utilisées
   if (z.pal === "custom" && validCols(z.cols)) return z.cols;
   if (z.type === "scene3d") return S3D_PAL[z.pal] || S3D_PAL.nature;
+  if (z.type === "dice") return DICE_PAL[z.pal] || DICE_PAL.nature;
   return (z.type === "shader" ? SH_PAL[z.pal] || SH_PAL.nature : (CUBE_PAL[z.pal] || CUBE_PAL.nature).slice(0, 3));
 }
 function colorsUI() {
@@ -3290,6 +3359,35 @@ if (ROLE === "control") {
   });
 }
 
+/* ---------------- Zone Dé : lancer, lancer seul ---------------- */
+const FACE_NAMES = ["dessus", "gauche", "droite"];
+let diceTimer = 0;
+function diceUI() {
+  if (ROLE !== "control") return;
+  const on = !!sel && sel.type === "dice";
+  $("diceCtl").hidden = !on;
+  if (!on) return;
+  const d = sel.dice = sanitizeDice(sel.dice), rolling = d.at && Date.now() - d.at < diceDur(sel);
+  $("diceRes").textContent = rolling ? "Le dé roule…" : `Résultat : ${d.vals.map((v, i) => `${v} ${FACE_NAMES[i]}`).join(", ")}.`;
+  $("diceAuto").value = String(d.auto);
+}
+function rollDice(z) {
+  if (ROLE !== "control" || !z || z.type !== "dice") return;
+  const d = sanitizeDice(z.dice), r = Math.random;
+  z.dice = { ...d, vals: diceThrow(r), rots: [0, 1, 2].map(() => Math.floor(r() * 4)), seed: Math.floor(r() * 1e9), at: Date.now() };
+  save(); diceUI();
+  clearTimeout(diceTimer); diceTimer = setTimeout(() => { diceUI(); renderZoneList(); }, diceDur(z) + 50);
+}
+const rollAll = () => zones.filter(z => z.type === "dice" && !z.hidden).forEach(rollDice);
+function diceTick() {   // lancer seul : vérifié à chaque image par la fenêtre de contrôle
+  if (paused) return;
+  for (const z of zones) if (z.type === "dice" && !z.hidden && z.dice.auto && Date.now() - z.dice.at > z.dice.auto * 1000 + diceDur(z)) rollDice(z);
+}
+if (ROLE === "control") {
+  $("bRoll").onclick = () => rollDice(sel);
+  $("diceAuto").onchange = e => { if (sel && sel.type === "dice") { sel.dice = { ...sanitizeDice(sel.dice), auto: +e.target.value }; save(); } };
+}
+
 /* ---------------- Zone Scène 3D : modèle, animation, placement, proportions ---------------- */
 function s3dCalUI(sol) {
   if (ROLE !== "control") return;
@@ -3393,6 +3491,7 @@ function zoneLabel(z) {
 function zoneMeta(z) {
   const parts = [];
   if (z.type === "media") parts.push(z.media === "camera" ? "caméra" : z.mname || "aucun fichier");
+  else if (z.type === "dice") parts.push(z.dice.at && Date.now() - z.dice.at < diceDur(z) ? "dé qui roule" : "dé : " + z.dice.vals.join(" · "));
   else if (z.type === "scene3d") parts.push("scène 3D, " + (z.media ? z.mname || "modèle" : "démonstration"));
   else if (z.type === "shader") parts.push("shader " + (SHADERS[z.shader && z.shader.id] ? SHADERS[z.shader.id].name.toLowerCase() : "personnalisé"));
   else if (z.name || z.kind === "cube") parts.push(NAMES[z.type].toLowerCase());
@@ -3667,6 +3766,7 @@ addEventListener("keydown", e => {
   const step = k === "pagedown" || k === "n" ? 1 : k === "pageup" || k === "p" ? -1 : 0;
   if (ROLE === "output") {   // la télécommande peut viser la fenêtre projecteur : on transmet au contrôle
     if (k === "f") toggleFull();
+    else if (k === "d") send({ type: "remote", dice: true, id: Date.now() + Math.random() });
     else if (step) { e.preventDefault(); send({ type: "remote", step, id: Date.now() + Math.random() }); }
     return;
   }
@@ -3682,6 +3782,7 @@ addEventListener("keydown", e => {
   else if (k === "f") toggleFull();
   else if (k === "g") $("bGrid").click();
   else if (k === "l") $("bElf").click();
+  else if (k === "d") rollAll();
   else if (k === " ") { e.preventDefault(); $("bPause").click(); }
   else if (k.startsWith("arrow") && sel) {
     e.preventDefault();
@@ -4257,7 +4358,8 @@ function receive(m, src) {
       if (!was || Math.abs(asp - outAspect) > 1e-3) { outAspect = asp; document.body.classList.add("linked"); relayout(); linkUI(); }
       if (!was || !m.beat) lastSent = "";   // force l'envoi de l'état complet
     } else if (m.type === "bye") unlink();
-    else if (m.type === "remote" && (m.step === 1 || m.step === -1) && m.id !== lastRemote) { lastRemote = m.id; stepScene(m.step); }   // reçu deux fois (deux canaux) : une seule fois
+    else if (m.type === "remote" && (m.step === 1 || m.step === -1) && m.id !== lastRemote) { lastRemote = m.id; stepScene(m.step); }
+    else if (m.type === "remote" && m.dice && m.id !== lastRemote) { lastRemote = m.id; rollAll(); }   // reçu deux fois (deux canaux) : une seule fois
     else if (m.type === "needMedia" && typeof m.id === "string")
       mediaGet(m.id).then(r => r && send({ type: "media", id: r.id, name: r.name, mime: r.type, blob: r.blob }));
   } else if (m.type === "state") applyState(m);
@@ -4348,6 +4450,7 @@ function applyState(m) {
     if (!z) { z = makeZone(o); uid = Math.max(uid, o.id + 1); }
     else {
       applyLook(z, { ...Object.fromEntries(LOOK_KEYS.map(k => [k, o[k]])), media: o.media ?? null, mname: o.mname || "", mfit: o.mfit || "cover", sound: !!o.sound, hidden: !!o.hidden }, fade);
+      z.dice = sanitizeDice(o.dice);
       z.feather = o.feather; z.fit = o.fit || "warp"; z.name = o.name || ""; z.q = o.q.map(p => p.slice());
       if (z.kind === "cube" && validCube(o)) { z.v = o.v.map(p => p.slice()); z.cmap = o.cmap === "net" ? "net" : "screen"; }
       const W = o.warp || flatWarp(2, 2), rebuild = W.nx !== z.warp.nx || W.ny !== z.warp.ny;
@@ -4440,7 +4543,7 @@ function frame(now) {
     z.anim.draw(g, w, h, z.t);
     if (!GL) feather(g, w, h, z.feather);   // avec WebGL, les bords doux sont faits dans le shader
   }
-  if (ROLE === "control") sceneTick(real);
+  if (ROLE === "control") { sceneTick(real); diceTick(); }
   fg.setTransform(FXK, 0, 0, FXK, 0, 0);
   fg.clearRect(0, 0, VW, VH);
   if (elfCfg.on && plats().length && !still) {
