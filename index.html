@@ -6,10 +6,16 @@
 <title>Mapping vivant</title>
 <style>
   html,body{margin:0;height:100%;background:#000;overflow:hidden;font-family:system-ui,-apple-system,"Segoe UI",sans-serif;color:#eee;touch-action:none;user-select:none;-webkit-user-select:none}
-  #stage{position:fixed;inset:0}
+  #stage{position:fixed;left:0;top:0;width:100%;height:100%;overflow:hidden}
   .zone{position:absolute;left:0;top:0;transform-origin:0 0;pointer-events:none}
   #fx{position:absolute;left:0;top:0;width:100%;height:100%;z-index:5;pointer-events:none}
-  #overlay{position:fixed;inset:0;pointer-events:none}
+  #overlay{position:fixed;left:0;top:0;width:100%;height:100%;pointer-events:none}
+  /* Contrôle relié à une sortie : la scène prend le format du projecteur */
+  body.linked{background:#111114}
+  body.linked #stage{background:#000;outline:1px solid #3a3a44}
+  /* Fenêtre de sortie : la scène seule, sans interface */
+  body.output #panel{display:none}
+  body.output .handle{pointer-events:none}
   #overlay svg{position:absolute;inset:0;width:100%;height:100%}
   .handle{position:absolute;width:30px;height:30px;margin:-15px 0 0 -15px;border-radius:50%;border:2px solid #fff;background:rgba(255,255,255,.15);pointer-events:auto;cursor:grab;box-sizing:border-box;touch-action:none}
   .handle.sel{background:#ffcf4a;border-color:#ffcf4a}
@@ -89,6 +95,11 @@
 
   <h2>Affichage</h2>
   <div class="row">
+    <button id="bOut">🖥️ Ouvrir la sortie projecteur</button>
+    <button id="bPrev" class="on" style="display:none" title="Coupe les animations dans cette fenêtre pour soulager l'ordinateur">Aperçu animé</button>
+  </div>
+  <div class="hint" id="outStatus" style="margin-top:6px"></div>
+  <div class="row" style="margin-top:6px">
     <button id="bGrid">Mire de calage</button>
     <button id="bFull">Plein écran</button>
     <button id="bShow">▶ Lancer le spectacle</button>
@@ -1074,6 +1085,21 @@ function matrix3d(w, h, q) { // q: TL, TR, BR, BL en pixels
 
 /* ---------------- Zones ---------------- */
 const stage = document.getElementById("stage"), svg = document.getElementById("svg"), overlay = document.getElementById("overlay");
+// "control" : fenêtre avec l'interface ; "output" (?output) : la scène seule, pour le projecteur
+const ROLE = new URLSearchParams(location.search).has("output") ? "output" : "control";
+if (ROLE === "output") document.body.classList.add("output");
+// Taille et position de la scène. Côté contrôle relié à une sortie, la scène prend le format du projecteur.
+let VW = window.innerWidth, VH = window.innerHeight, VX = 0, VY = 0, outAspect = null;
+function fitStage() {
+  let w = window.innerWidth, h = window.innerHeight, x = 0, y = 0;
+  if (outAspect) {
+    if (w / h > outAspect) { const nw = h * outAspect; x = (w - nw) / 2; w = nw; }
+    else { const nh = w / outAspect; y = (h - nh) / 2; h = nh; }
+  }
+  VW = Math.round(w); VH = Math.round(h); VX = Math.round(x); VY = Math.round(y);
+  for (const el of [stage, overlay]) Object.assign(el.style, { left: VX + "px", top: VY + "px", width: VW + "px", height: VH + "px" });
+}
+fitStage();
 const KEY = "mapping-vivant-v1";
 let zones = [], sel = null, selCorner = -1, grid = false, paused = false;
 const DPR = Math.min(window.devicePixelRatio || 1, 2);
@@ -1105,7 +1131,7 @@ function removeZone(z) {
   if (sel === z) select(zones[zones.length - 1] || null);
 }
 function setType(z, type) { z.type = type; z.anim = new ANIMS[type](z); z.t = 0; }
-function px(z) { const W = innerWidth, H = innerHeight; return z.q.map(([x, y]) => [x * W, y * H]); }
+function px(z) { const W = VW, H = VH; return z.q.map(([x, y]) => [x * W, y * H]); }
 function layout(z) {
   const q = px(z);
   const d = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
@@ -1145,7 +1171,7 @@ function startDrag(e, z, i) {
 }
 addEventListener("pointermove", e => {
   if (!drag) return;
-  const dx = (e.clientX - drag.x) / innerWidth, dy = (e.clientY - drag.y) / innerHeight;
+  const dx = (e.clientX - drag.x) / VW, dy = (e.clientY - drag.y) / VH;
   const z = drag.z;
   if (drag.i < 4) z.q[drag.i] = [drag.q0[drag.i][0] + dx, drag.q0[drag.i][1] + dy];
   else z.q = drag.q0.map(p => [p[0] + dx, p[1] + dy]);
@@ -1189,7 +1215,7 @@ $("bRot").onclick = () => { if (!sel) return; sel.q = [sel.q[3], sel.q[0], sel.q
 $("bGrid").onclick = () => { grid = !grid; $("bGrid").classList.toggle("on", grid); };
 $("bPause").onclick = () => { paused = !paused; $("bPause").textContent = paused ? "Reprendre" : "Pause"; $("bPause").classList.toggle("on", paused); };
 $("bFull").onclick = toggleFull;
-$("bShow").onclick = () => setShow(true);
+$("bShow").onclick = toggleShow;
 $("collapse").onclick = () => { const p = $("panel"); p.classList.toggle("min"); $("collapse").textContent = p.classList.contains("min") ? "+" : "–"; };
 let resetArm = 0;
 $("bReset").onclick = () => {
@@ -1211,15 +1237,15 @@ function toggleFull() {
     else document.exitFullscreen?.();
   } catch (e) { toast("Plein écran indisponible ici."); }
 }
-function setShow(on) {
+function setShow(on, quiet) {
   document.body.classList.toggle("show", on);
-  if (on) toast("Spectacle — touche E ou double-clic pour revenir");
+  if (on && !quiet) toast("Spectacle — touche E ou double-clic pour revenir");
 }
 let toastT;
 function toast(m) { const t = $("toast"); t.textContent = m; t.style.opacity = 1; clearTimeout(toastT); toastT = setTimeout(() => t.style.opacity = 0, 2600); }
 
 let lastToggle = 0;
-function flip() { if (drawMode) return; const n = Date.now(); if (n - lastToggle < 450) return; lastToggle = n; setShow(!document.body.classList.contains("show")); }
+function flip() { if (drawMode) return; const n = Date.now(); if (n - lastToggle < 450) return; lastToggle = n; if (ROLE === "output") toggleFull(); else toggleShow(); }
 document.body.addEventListener("dblclick", e => { if (e.target === document.body || e.target === stage) flip(); });
 // double-tap tactile
 let lastTap = 0;
@@ -1227,28 +1253,30 @@ addEventListener("pointerdown", e => {
   if (e.pointerType !== "touch" || e.target.closest("#panel") || e.target.classList.contains("handle")) return;
   const n = Date.now(); if (n - lastTap < 320) flip(); lastTap = n;
 });
-stage.addEventListener("pointerdown", () => { if (!document.body.classList.contains("show")) { selCorner = -1; layoutAll(); } });
+stage.addEventListener("pointerdown", () => { if (ROLE === "control" && !document.body.classList.contains("show")) { selCorner = -1; layoutAll(); } });
 
 addEventListener("keydown", e => {
   if (e.target.tagName === "SELECT" || e.target.tagName === "INPUT" && e.key !== "Escape") return;
   const k = e.key.toLowerCase();
-  if (k === "e" || (k === "escape" && document.body.classList.contains("show"))) setShow(!document.body.classList.contains("show"));
+  if (ROLE === "output") { if (k === "f") toggleFull(); return; }
+  if (k === "escape" && document.body.classList.contains("show")) setShow(false);
+  else if (k === "e") toggleShow();
   else if (k === "f") toggleFull();
   else if (k === "g") $("bGrid").click();
   else if (k === "l") $("bElf").click();
   else if (k === " ") { e.preventDefault(); $("bPause").click(); }
   else if (k.startsWith("arrow") && sel) {
     e.preventDefault();
-    const st = e.shiftKey ? 10 : 1, dx = (k === "arrowleft" ? -st : k === "arrowright" ? st : 0) / innerWidth, dy = (k === "arrowup" ? -st : k === "arrowdown" ? st : 0) / innerHeight;
+    const st = e.shiftKey ? 10 : 1, dx = (k === "arrowleft" ? -st : k === "arrowright" ? st : 0) / VW, dy = (k === "arrowup" ? -st : k === "arrowdown" ? st : 0) / VH;
     const idx = selCorner >= 0 ? [selCorner] : [0, 1, 2, 3];
     idx.forEach(i => { sel.q[i] = [sel.q[i][0] + dx, sel.q[i][1] + dy]; });
     layout(sel); save();
   } else if (k === "tab" && sel) { e.preventDefault(); selCorner = (selCorner + 1) % 4; layoutAll(); }
 });
-addEventListener("resize", layoutAll);
 
 /* ---------------- Sauvegarde ---------------- */
 function save() {
+  if (ROLE === "output") return;   // la sortie ne fait que suivre le contrôle
   try { localStorage.setItem(KEY, JSON.stringify(zones.map(z => ({ type: z.type, pal: z.pal, dens: z.dens, speed: z.speed, size: z.size, feather: z.feather, q: z.q })))); } catch (e) {}
 }
 function load() {
@@ -1260,25 +1288,24 @@ function defaults() {
   makeZone({ type: "fish",    q: [[.06, .52], [.46, .54], [.44, .94], [.05, .92]] });
   makeZone({ type: "flowers", q: [[.52, .5],  [.96, .48], [.95, .94], [.53, .95]] });
 }
-if (!load()) defaults();
-select(zones[0] || null);
+if (ROLE === "control") { if (!load()) defaults(); select(zones[0] || null); }
 
 /* ---------------- Lutin de Noël ---------------- */
 const fx = document.getElementById("fx"), fg = fx.getContext("2d");
-function sizeFx() { fx.width = Math.round(innerWidth * DPR); fx.height = Math.round(innerHeight * DPR); }
-sizeFx(); addEventListener("resize", sizeFx);
+function sizeFx() { fx.width = Math.round(VW * DPR); fx.height = Math.round(VH * DPR); }
+sizeFx();
 const ELFKEY = "mapping-vivant-elf";
 const ELF_DEFAULTS = { on: false, edge: "perches", size: 1, energy: 1 };
 const elfCfg = Object.assign({}, ELF_DEFAULTS);
-try { Object.assign(elfCfg, JSON.parse(localStorage.getItem(ELFKEY) || "{}")); } catch (e) {}
-function saveElf() { try { localStorage.setItem(ELFKEY, JSON.stringify(elfCfg)); } catch (e) {} }
+if (ROLE === "control") try { Object.assign(elfCfg, JSON.parse(localStorage.getItem(ELFKEY) || "{}")); } catch (e) {}
+function saveElf() { if (ROLE === "output") return; try { localStorage.setItem(ELFKEY, JSON.stringify(elfCfg)); } catch (e) {} }
 const elf = { zone: null, u: .5, face: 1, state: "idle", t: 1, sq: 0, walk: 0, wave: 0, waving: 0, to: .5, A: null, B: null, jt: 0, dur: 1, x: 0, y: 0, vx: 0, tilt: 0, time: 0, blink: 0 };
 const sparks = [];
-const elfH = () => Math.min(innerWidth, innerHeight) * .12 * elfCfg.size;
+const elfH = () => Math.min(VW, VH) * .12 * elfCfg.size;
 /* Perchoirs tracés à la main */
 let drawMode = false, selPerch = null, perchDrag = null, drawing = null;
 const perches = [];
-const ppx = p => [p[0] * innerWidth, p[1] * innerHeight];
+const ppx = p => [p[0] * VW, p[1] * VH];
 function makePerch(a, b) {
   const p = { isPerch: true, a: a.slice(), b: b.slice() };
   p.line = document.createElementNS("http://www.w3.org/2000/svg", "line");
@@ -1315,20 +1342,19 @@ function removePerch(p) {
 }
 function savePerches() { elfCfg.perches = perches.map(p => ({ a: p.a, b: p.b })); saveElf(); }
 (elfCfg.perches || []).forEach(p => makePerch(p.a, p.b));
-addEventListener("resize", layoutPerches);
 stage.addEventListener("pointerdown", e => {
   if (!drawMode || document.body.classList.contains("show")) return;
-  const pt = [e.clientX / innerWidth, e.clientY / innerHeight];
+  const pt = [(e.clientX - VX) / VW, (e.clientY - VY) / VH];
   selPerch = null;
   drawing = makePerch(pt, pt); selPerch = drawing; layoutPerches();
 });
 addEventListener("pointermove", e => {
   if (perchDrag) {
     const d = perchDrag;
-    d.p[d.k] = [d.o[0] + (e.clientX - d.x) / innerWidth, d.o[1] + (e.clientY - d.y) / innerHeight];
+    d.p[d.k] = [d.o[0] + (e.clientX - d.x) / VW, d.o[1] + (e.clientY - d.y) / VH];
     layoutPerch(d.p);
   } else if (drawing) {
-    drawing.b = [e.clientX / innerWidth, e.clientY / innerHeight]; layoutPerch(drawing);
+    drawing.b = [(e.clientX - VX) / VW, (e.clientY - VY) / VH]; layoutPerch(drawing);
   }
 });
 function endPerch() {
@@ -1377,7 +1403,7 @@ function startJump() {
   elf.B = { zone: zt, u };
   const A = edgePt(elf.zone, elf.u), B = edgePt(zt, u);
   const dist = Math.hypot(B.x - A.x, B.y - A.y);
-  elf.dur = (.55 + dist / Math.max(innerWidth, innerHeight) * 1.1) / Math.sqrt(elfCfg.energy);
+  elf.dur = (.55 + dist / Math.max(VW, VH) * 1.1) / Math.sqrt(elfCfg.energy);
   elf.state = "crouch"; elf.t = .22;
   elf.face = Math.sign(B.x - A.x) || elf.face;
 }
@@ -1581,6 +1607,138 @@ $("eSize").oninput = e => { elfCfg.size = +e.target.value; saveElf(); };
 $("eEnergy").oninput = e => { elfCfg.energy = +e.target.value; saveElf(); };
 elfUI();
 
+/* ---------------- Sortie projecteur ---------------- */
+// La fenêtre de contrôle garde l'interface et envoie l'état de la scène ; la fenêtre ?output
+// (plein écran sur le projecteur) l'applique et fait tourner ses propres animations.
+// Transport : postMessage via la référence de fenêtre (marche aussi en file://) + BroadcastChannel.
+const APP = "mapping-vivant";
+const bc = "BroadcastChannel" in window ? new BroadcastChannel(APP) : null;
+let peer = ROLE === "output" ? window.opener : null;
+let linked = false, lastHello = 0, outShow = false, preview = true, lastSent = "", gotState = false;
+
+function send(m) {
+  m.app = APP;
+  try { if (peer && !peer.closed) peer.postMessage(m, "*"); } catch (e) {}
+  try { if (bc) bc.postMessage(m); } catch (e) {}
+}
+function receive(m, src) {
+  if (!m || m.app !== APP) return;
+  if (ROLE === "control") {
+    if (m.type === "hello") {
+      if (src) peer = src;
+      lastHello = Date.now();
+      const asp = m.w / m.h, was = linked;
+      linked = true;
+      if (!was || Math.abs(asp - outAspect) > 1e-3) { outAspect = asp; document.body.classList.add("linked"); relayout(); linkUI(); }
+      if (!was) toast("Sortie projecteur connectée");
+      if (!was || !m.beat) lastSent = "";   // force l'envoi de l'état complet
+    } else if (m.type === "bye") unlink();
+  } else if (m.type === "state") applyState(m);
+}
+addEventListener("message", e => receive(e.data, e.source));
+if (bc) bc.onmessage = e => receive(e.data, null);
+
+function relayout() { fitStage(); sizeFx(); layoutAll(); layoutPerches(); }
+addEventListener("resize", () => { relayout(); if (ROLE === "output") hello(false); });
+
+/* --- côté contrôle --- */
+function snapshot() {
+  return {
+    type: "state",
+    zones: zones.map(z => ({ id: z.id, type: z.type, pal: z.pal, dens: z.dens, speed: z.speed, size: z.size, feather: z.feather, q: z.q })),
+    sel: sel ? sel.id : null, selCorner,
+    perches: perches.map(p => ({ a: p.a, b: p.b })), selPerch: perches.indexOf(selPerch),
+    elf: { on: elfCfg.on, edge: elfCfg.edge, size: elfCfg.size, energy: elfCfg.energy },
+    grid, paused, show: outShow
+  };
+}
+function syncOut() {   // appelé à chaque image : n'envoie que si quelque chose a changé
+  if (!linked) return;
+  const m = snapshot(), s = JSON.stringify(m);
+  if (s !== lastSent) { lastSent = s; send(m); }
+}
+function unlink() {
+  if (!linked) return;
+  linked = false; outAspect = null; outShow = false; peer = null;
+  document.body.classList.remove("linked"); relayout(); linkUI();
+  toast("Sortie projecteur déconnectée");
+}
+async function openOutput() {
+  if (peer && !peer.closed) { peer.focus(); return; }
+  const url = location.href.split(/[?#]/)[0] + "?output";
+  let feat = "popup,width=960,height=540";
+  // Chrome / Edge : ouvre directement la fenêtre sur l'autre écran (le navigateur demande l'autorisation)
+  try {
+    if ("getScreenDetails" in window) {
+      const sd = await window.getScreenDetails();
+      const other = sd.screens.find(s => s !== sd.currentScreen);
+      if (other) feat = `popup,left=${other.availLeft},top=${other.availTop},width=${other.availWidth},height=${other.availHeight}`;
+    }
+  } catch (e) {}
+  const w = window.open(url, "mapping-vivant-sortie", feat);
+  if (w) peer = w;
+  else toast("Fenêtre bloquée : autorise les pop-ups, puis clique à nouveau.");
+}
+function toggleShow() {
+  if (!linked) { setShow(!document.body.classList.contains("show")); return; }
+  outShow = !outShow; linkUI();
+  toast(outShow ? "Spectacle lancé sur le projecteur" : "Projecteur en mode calage");
+}
+function linkUI() {
+  const b = $("bOut");
+  b.classList.toggle("on", linked);
+  b.textContent = linked ? "🖥️ Sortie connectée" : "🖥️ Ouvrir la sortie projecteur";
+  $("bPrev").style.display = linked ? "" : "none";
+  $("bPrev").classList.toggle("on", preview);
+  $("bShow").textContent = linked && outShow ? "■ Arrêter le spectacle" : "▶ Lancer le spectacle";
+  $("bShow").classList.toggle("on", linked && outShow);
+  $("outStatus").innerHTML = linked
+    ? "Le projecteur suit tes réglages en direct. Sur la sortie : <b>double-clic</b> ou <kbd>F</kbd> pour le plein écran."
+    : "Ouvre la sortie, place-la sur le projecteur et passe-la en plein écran : tu règles tout depuis cette fenêtre.";
+}
+if (ROLE === "control") {
+  $("bOut").onclick = openOutput;
+  $("bPrev").onclick = () => { preview = !preview; linkUI(); };
+  setInterval(() => { if (linked && (Date.now() - lastHello > 6000 || (peer && peer.closed))) unlink(); }, 1000);
+  linkUI();
+}
+
+/* --- côté sortie --- */
+function hello(beat) { send({ type: "hello", w: VW, h: VH, beat: !!beat }); }
+function applyState(m) {
+  const byId = new Map(zones.map(z => [z.id, z])), keep = new Set();
+  for (const o of m.zones) {
+    let z = byId.get(o.id);
+    if (!z) { z = makeZone(o); uid = Math.max(uid, o.id + 1); }
+    else {
+      if (z.type !== o.type) { z.pal = o.pal; z.size = o.size; setType(z, o.type); }
+      else {
+        if (z.pal !== o.pal) { z.pal = o.pal; z.anim.recolor?.(); }
+        if (z.size !== o.size) { z.anim.rescale?.(o.size / z.size); z.size = o.size; }
+      }
+      z.dens = o.dens; z.speed = o.speed; z.feather = o.feather; z.q = o.q.map(p => p.slice());
+    }
+    keep.add(z);
+  }
+  zones.filter(z => !keep.has(z)).forEach(removeZone);
+  sel = zones.find(z => z.id === m.sel) || null; selCorner = m.selCorner;
+  // perchoirs mis à jour sur place pour que le lutin ne soit pas déplacé à chaque glissement
+  while (perches.length > m.perches.length) removePerch(perches[perches.length - 1]);
+  m.perches.forEach((p, i) => { if (perches[i]) { perches[i].a = p.a.slice(); perches[i].b = p.b.slice(); } else makePerch(p.a, p.b); });
+  selPerch = perches[m.selPerch] || null;
+  Object.assign(elfCfg, m.elf);
+  grid = m.grid; paused = m.paused; setShow(m.show, true);
+  layoutAll(); layoutPerches();
+  if (!gotState) { gotState = true; toast("Double-clic ou F : plein écran"); }
+}
+if (ROLE === "output") {
+  document.title = "Mapping vivant · sortie";
+  hello(false);
+  setInterval(() => hello(true), 1500);
+  addEventListener("pagehide", () => send({ type: "bye" }));
+  setTimeout(() => { if (!gotState) toast("En attente de la fenêtre de contrôle… ouvre la sortie depuis le panneau « Affichage »."); }, 1500);
+}
+
 /* ---------------- Rendu ---------------- */
 function drawGrid(g, w, h, z, t) {
   g.strokeStyle = "#fff"; g.lineWidth = 1; g.globalAlpha = .8;
@@ -1613,21 +1771,24 @@ function feather(g, w, h, f) {
 let last = performance.now();
 function frame(now) {
   const dt = Math.min(.05, (now - last) / 1000); last = now;
+  const still = ROLE === "control" && linked && !preview;   // aperçu coupé : seuls les contours restent
   for (const z of zones) {
     const g = z.g, w = z.w, h = z.h;
     g.setTransform(DPR, 0, 0, DPR, 0, 0);
     g.clearRect(0, 0, w, h);
     if (grid) { drawGrid(g, w, h, z, z.t); continue; }
+    if (still) continue;
     if (!paused) { z.t += dt; z.anim.update(dt, w, h, z.t); }
     z.anim.draw(g, w, h, z.t);
     feather(g, w, h, z.feather);
   }
   fg.setTransform(DPR, 0, 0, DPR, 0, 0);
-  fg.clearRect(0, 0, innerWidth, innerHeight);
-  if (elfCfg.on && plats().length) {
+  fg.clearRect(0, 0, VW, VH);
+  if (elfCfg.on && plats().length && !still) {
     if (!paused) elfUpdate(dt);
     if (elf.zone) { drawSparks(fg); drawElf(fg); }
   }
+  if (ROLE === "control") syncOut();
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
