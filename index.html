@@ -100,7 +100,8 @@
 
   <div class="hint">
     Glisse les <b>ronds</b> sur les coins de chaque surface, le <b>✥</b> déplace la zone entière.<br>
-    <kbd>Flèches</kbd> ajustent le coin sélectionné au pixel près (<kbd>Maj</kbd> = ×10).<br>
+    <kbd>Flèches</kbd> déplacent le coin sélectionné au pixel près, ou toute la zone si aucun coin n'est choisi (<kbd>Maj</kbd> = ×10).<br>
+    <kbd>Tab</kbd> passe au coin suivant.<br>
     <kbd>E</kbd> ou <b>double-clic</b> sur le fond : afficher / masquer l'interface.<br>
     <kbd>F</kbd> plein écran · <kbd>G</kbd> mire · <kbd>L</kbd> lutin · <kbd>Espace</kbd> pause.<br>
     Les réglages sont mémorisés dans ce navigateur.
@@ -165,6 +166,8 @@ const pick = a => a[(Math.random() * a.length) | 0];
 class Birds {
   constructor(z) { this.z = z; this.list = []; }
   target(w, h) { return Math.round(16 * this.z.dens); }
+  recolor() { for (const b of this.list) b.col = pick(PAL.birds[this.z.pal]); }
+  rescale(k) { for (const b of this.list) b.s *= k; }
   spawn(w, h, anywhere) {
     const s = h * rand(0.075, 0.12) * this.z.size;
     const flock = this.list.length ? this.list[(Math.random() * this.list.length) | 0] : null;
@@ -251,6 +254,8 @@ class Birds {
 class Fish {
   constructor(z) { this.z = z; this.list = []; this.rip = []; this.bub = []; }
   target() { return Math.max(1, Math.round(7 * this.z.dens)); }
+  recolor() { for (const f of this.list) [f.c1, f.c2] = pick(PAL.fish[this.z.pal]); }
+  rescale(k) { for (const f of this.list) f.L *= k; for (const b of this.bub) b.r *= k; }
   spawn(w, h) {
     const L = Math.min(w, h) * rand(.12, .2) * this.z.size;
     const c = pick(PAL.fish[this.z.pal]);
@@ -372,6 +377,8 @@ class Fish {
 class Flowers {
   constructor(z) { this.z = z; this.list = []; this.petals = []; this.pollen = []; this.timer = 0; }
   target() { return Math.max(1, Math.round(6 * this.z.dens)); }
+  recolor() { for (const f of this.list) [f.c1, f.c2] = pick(PAL.flowers[this.z.pal]); }
+  rescale(k) { for (const f of this.list) f.r *= k; for (const p of this.petals) p.s *= k; }
   spawn(w, h) {
     const c = pick(PAL.flowers[this.z.pal]);
     // éviter de pousser pile sur une autre fleur
@@ -517,6 +524,8 @@ class Flowers {
 class Butterflies {
   constructor(z) { this.z = z; this.list = []; }
   target() { return Math.max(1, Math.round(8 * this.z.dens)); }
+  recolor() { for (const b of this.list) [b.c1, b.c2] = pick(PAL.butterflies[this.z.pal]); }
+  rescale(k) { for (const b of this.list) b.s *= k; }
   spawn(w, h) {
     const c = pick(PAL.butterflies[this.z.pal]);
     return { x: rand(.15, .85) * w, y: rand(.15, .85) * h, a: rand(0, TAU), want: 0, turn: 0,
@@ -580,6 +589,8 @@ class Butterflies {
 class Jelly {
   constructor(z) { this.z = z; this.list = []; this.dust = []; }
   target() { return Math.max(1, Math.round(5 * this.z.dens)); }
+  recolor() { for (const j of this.list) j.c = pick(PAL.jelly[this.z.pal]); }
+  rescale(k) { for (const j of this.list) j.r *= k; }
   spawn(w, h, anywhere) {
     const r = Math.min(w, h) * rand(.06, .11) * this.z.size;
     return { x: rand(.12, .88) * w, y: anywhere ? rand(.25, 1) * h : h + r * 3.5, r, ph: rand(0, TAU), per: rand(2.2, 3.4),
@@ -652,6 +663,8 @@ class Jelly {
 class Fireflies {
   constructor(z) { this.z = z; this.list = []; }
   target() { return Math.max(3, Math.round(40 * this.z.dens)); }
+  recolor() { for (const f of this.list) f.c = pick(PAL.fire[this.z.pal]); }
+  rescale(k) { for (const f of this.list) f.s *= k; }
   spawn(w, h) {
     return { x: rand(0, w), y: rand(0, h), ph: rand(0, 100), f1: rand(.2, .6), f2: rand(.2, .6), k: rand(0, 100),
       blink: 1, next: rand(0, 3), per: rand(.7, 1.5), c: pick(PAL.fire[this.z.pal]), s: Math.min(w, h) * rand(.007, .012) * this.z.size };
@@ -688,6 +701,8 @@ class Fireflies {
 class Petals {
   constructor(z) { this.z = z; this.list = []; }
   target() { return Math.max(3, Math.round(50 * this.z.dens)); }
+  recolor() { for (const p of this.list) p.c = pick(PAL.petals[this.z.pal]); }
+  rescale(k) { for (const p of this.list) p.s *= k; }
   spawn(w, h, anywhere) {
     const s = Math.min(w, h) * rand(.024, .045) * this.z.size;
     return { x: rand(-.15, 1.05) * w, y: anywhere ? rand(0, h) : -s * 2 - rand(0, h * .25), s, vy: rand(.6, 1), rot: rand(0, TAU), vr: rand(-1.5, 1.5),
@@ -805,7 +820,7 @@ class Tree {
     return HUES[Math.floor(((L.v * 400 + t * 90) % 360 + 360) % 360 / 30)];
   }
   update(dt, w, h) {
-    const key = `${w}x${h}x${this.z.dens}`;
+    const key = `${w}x${h}x${this.z.dens}x${this.z.pal}x${this.z.size}`;   // reconstruit le décor sans remettre le temps à zéro
     if (key !== this.key) { this.key = key; this.build(w, h); }
     const S = this.z.speed;
     this.at += dt * S;
@@ -934,7 +949,6 @@ class Solar {
   constructor(z) {
     this.z = z; this.at = 0; this.key = ""; this.G = null;
     this.pl = PLANETS.map((p, i) => Object.assign({}, p, { i, a: rand(0, TAU), spin: rand(0, TAU) }));
-    this.comets = []; this.nextComet = rand(3, 8);
   }
   build(w, h) {
     const tilt = .42, R = Math.min(w / 2 * .96, h / 2 / tilt * .9), d = this.z.dens;
@@ -1041,19 +1055,6 @@ class Solar {
     for (const it of items) if (it.back) this.planet(g, it.p, it.x, it.y, it.r);
     this.sun(g);
     for (const it of items) if (!it.back) this.planet(g, it.p, it.x, it.y, it.r);
-    // comètes
-    g.save(); g.globalCompositeOperation = "lighter";
-    for (const c of this.comets) {
-      const dx = c.x - cx, dy = c.y - cy, dl = Math.hypot(dx, dy) || 1, ux = dx / dl, uy = dy / dl;
-      const L = R * .28, hw = R * .012 * size + 1;
-      const tx = c.x + ux * L, ty = c.y + uy * L;
-      const lg = g.createLinearGradient(c.x, c.y, tx, ty);
-      lg.addColorStop(0, "rgba(200,235,255,.75)"); lg.addColorStop(1, "rgba(200,235,255,0)");
-      g.fillStyle = lg;
-      g.beginPath(); g.moveTo(c.x - uy * hw, c.y + ux * hw); g.lineTo(tx - uy * hw * 3, ty + ux * hw * 3); g.lineTo(tx + uy * hw * 3, ty - ux * hw * 3); g.lineTo(c.x + uy * hw, c.y - ux * hw); g.closePath(); g.fill();
-      const Rg = hw * 6; g.drawImage(glowSprite("#e8f6ff"), c.x - Rg, c.y - Rg, Rg * 2, Rg * 2);
-    }
-    g.restore();
   }
 }
 
@@ -1150,7 +1151,9 @@ addEventListener("pointermove", e => {
   else z.q = drag.q0.map(p => [p[0] + dx, p[1] + dy]);
   layout(z);
 });
-addEventListener("pointerup", () => { if (drag) { drag = null; save(); } });
+const endDrag = () => { if (drag) { drag = null; save(); } };
+addEventListener("pointerup", endDrag);
+addEventListener("pointercancel", endDrag);
 
 /* ---------------- Panneau ---------------- */
 const $ = id => document.getElementById(id);
@@ -1167,10 +1170,13 @@ document.querySelectorAll("[data-add]").forEach(b => b.onclick = () => {
   select(z); save();
 });
 ctl.type.onchange = () => { if (sel) { setType(sel, ctl.type.value); layout(sel); save(); } };
-ctl.pal.onchange = () => { if (sel) { sel.pal = ctl.pal.value; setType(sel, sel.type); save(); } };
+// Palette et taille : on modifie les éléments existants au lieu de relancer l'animation
+ctl.pal.onchange = () => { if (sel) { sel.pal = ctl.pal.value; sel.anim.recolor?.(); save(); } };
 for (const k of ["dens", "speed", "size", "feather"]) ctl[k].oninput = () => {
-  if (!sel) return; sel[k] = +ctl[k].value;
-  if (k === "size") setType(sel, sel.type);
+  if (!sel) return;
+  const v = +ctl[k].value;
+  if (k === "size" && sel.size > 0) sel.anim.rescale?.(v / sel.size);
+  sel[k] = v;
   save();
 };
 $("bDel").onclick = () => { if (sel) { removeZone(sel); save(); } };
@@ -1188,7 +1194,15 @@ $("collapse").onclick = () => { const p = $("panel"); p.classList.toggle("min");
 let resetArm = 0;
 $("bReset").onclick = () => {
   if (Date.now() - resetArm > 2500) { resetArm = Date.now(); $("bReset").textContent = "Confirmer ?"; setTimeout(() => $("bReset").textContent = "Réinitialiser", 2500); return; }
-  [...zones].forEach(removeZone); defaults(); save(); $("bReset").textContent = "Réinitialiser";
+  resetArm = 0;
+  [...zones].forEach(removeZone); defaults(); save(); select(zones[0] || null);
+  // perchoirs + réglages du lutin
+  if (drawMode) $("bDraw").click();
+  [...perches].forEach(removePerch);
+  for (const k of Object.keys(elfCfg)) delete elfCfg[k];
+  Object.assign(elfCfg, ELF_DEFAULTS); saveElf(); elfUI();
+  elf.zone = null; sparks.length = 0;
+  $("bReset").textContent = "Réinitialiser";
 };
 
 function toggleFull() {
@@ -1254,7 +1268,8 @@ const fx = document.getElementById("fx"), fg = fx.getContext("2d");
 function sizeFx() { fx.width = Math.round(innerWidth * DPR); fx.height = Math.round(innerHeight * DPR); }
 sizeFx(); addEventListener("resize", sizeFx);
 const ELFKEY = "mapping-vivant-elf";
-const elfCfg = { on: true, edge: "perches", size: 1, energy: 1 };
+const ELF_DEFAULTS = { on: false, edge: "perches", size: 1, energy: 1 };
+const elfCfg = Object.assign({}, ELF_DEFAULTS);
 try { Object.assign(elfCfg, JSON.parse(localStorage.getItem(ELFKEY) || "{}")); } catch (e) {}
 function saveElf() { try { localStorage.setItem(ELFKEY, JSON.stringify(elfCfg)); } catch (e) {} }
 const elf = { zone: null, u: .5, face: 1, state: "idle", t: 1, sq: 0, walk: 0, wave: 0, waving: 0, to: .5, A: null, B: null, jt: 0, dur: 1, x: 0, y: 0, vx: 0, tilt: 0, time: 0, blink: 0 };
@@ -1316,7 +1331,7 @@ addEventListener("pointermove", e => {
     drawing.b = [e.clientX / innerWidth, e.clientY / innerHeight]; layoutPerch(drawing);
   }
 });
-addEventListener("pointerup", () => {
+function endPerch() {
   if (perchDrag) { perchDrag = null; savePerches(); }
   if (drawing) {
     const p = drawing; drawing = null;
@@ -1327,7 +1342,9 @@ addEventListener("pointerup", () => {
     }
     savePerches(); layoutPerches();
   }
-});
+}
+addEventListener("pointerup", endPerch);
+addEventListener("pointercancel", endPerch);
 function plats() {
   const m = elfCfg.edge;
   if (m === "perches") return perches.length ? perches : zones;
