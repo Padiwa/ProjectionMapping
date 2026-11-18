@@ -201,13 +201,14 @@ body.show .cal-exit { display: none; }
 .list-head h2 { font-size: var(--text-sm); font-weight: 650; line-height: 1.2; }
 .count { margin-left: var(--space-2xs); color: var(--color-muted); font-weight: 400; font-variant-numeric: tabular-nums; }
 .zlist { margin: 0; padding: 0; list-style: none; max-height: 16rem; overflow-y: auto; border-top: 1px solid var(--color-rule); scrollbar-color: var(--color-rule) transparent; }
-.zrow { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: var(--space-3xs); padding-right: var(--space-2xs); border-bottom: 1px solid var(--color-rule); transition: background-color var(--dur-micro) var(--ease-out); }
+.zrow { display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto; align-items: center; gap: var(--space-3xs); padding-right: var(--space-2xs); border-bottom: 1px solid var(--color-rule); transition: background-color var(--dur-micro) var(--ease-out); }
 .zrow:hover { background: var(--color-paper-2); }
 .zrow[aria-current="true"] { background: color-mix(in oklab, var(--color-accent) 11%, var(--color-paper)); }
 .zrow__pick { display: grid; grid-template-columns: 40px minmax(0, 1fr); column-gap: var(--space-sm); row-gap: var(--space-3xs); align-items: center; min-width: 0; min-height: 48px; padding: var(--space-xs); border: 0; background: none; color: var(--color-ink); text-align: left; cursor: pointer; }
 .zrow__pick:focus-visible { outline-offset: -2px; }
 .zrow--plain .zrow__pick { grid-template-columns: minmax(0, 1fr); }
 .zrow.is-hidden .zrow__name { color: var(--color-muted); }
+.zrow.is-hidden .zrow__eye { color: var(--color-accent); }
 .zrow.is-hidden .zrow__map polygon { fill: none; stroke-dasharray: 2 2; }
 .zrow__map { grid-row: span 2; width: 40px; height: auto; }
 .zrow__map rect { fill: var(--color-stage); stroke: var(--color-rule); }
@@ -318,6 +319,8 @@ kbd { display: inline-block; min-width: 1.6em; padding: 0 var(--space-2xs); bord
 </head>
 <body>
 <svg class="sprite" aria-hidden="true" focusable="false">
+  <symbol id="i-eye" viewBox="0 0 16 16"><path d="M1.5 8s2.4-4.5 6.5-4.5S14.5 8 14.5 8 12.1 12.5 8 12.5 1.5 8 1.5 8z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/><circle cx="8" cy="8" r="2" fill="none" stroke="currentColor" stroke-width="1.4"/></symbol>
+  <symbol id="i-eye-off" viewBox="0 0 16 16"><path d="M1.5 8s2.4-4.5 6.5-4.5S14.5 8 14.5 8 12.1 12.5 8 12.5 1.5 8 1.5 8z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" opacity=".55"/><path d="M2.5 13.5l11-11" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></symbol>
   <symbol id="i-up" viewBox="0 0 16 16"><path d="M4 10l4-4 4 4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></symbol>
   <symbol id="i-down" viewBox="0 0 16 16"><path d="M4 6l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></symbol>
   <symbol id="i-plus" viewBox="0 0 16 16"><path d="M8 3v10M3 8h10" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></symbol>
@@ -3546,6 +3549,12 @@ function renderZoneList() {
     li.append(pick,
       iconBtn("i-up", `Passer ${label} devant`, i === zones.length - 1, () => moveZone(z, 1)),
       iconBtn("i-down", `Passer ${label} derrière`, i === 0, () => moveZone(z, -1)));
+    const eye = iconBtn(z.hidden ? "i-eye-off" : "i-eye", `${z.hidden ? "Afficher" : "Masquer"} ${label} dans cette scène`, false, () => {
+      setHidden(z, !z.hidden);
+      $("zoneList").querySelector(`[data-id="${z.id}"] .zrow__eye`)?.focus();
+    });
+    eye.classList.add("zrow__eye"); eye.setAttribute("aria-pressed", String(!!z.hidden));
+    li.append(eye);
     return li;
   }));
   $("zoneCount").textContent = zones.length ? String(zones.length) : "";
@@ -3988,13 +3997,13 @@ if (ROLE === "control") {
   $("sName").addEventListener("blur", () => { $("sName").value = curSc().name; });
   $("sDur").onchange = () => { curSc().dur = +$("sDur").value; sceneClock = 0; sceneLeft = -1; saveScenes(); };
   $("sFade").onchange = () => { sceneFade = +$("sFade").value; saveScenes(); };
-  $("zHide").onclick = () => {
-    if (!sel) return;
-    sel.hidden = !sel.hidden; sel.alpha = sel.hidden ? 0 : 1;
-    press($("zHide"), sel.hidden);
-    $("zHide").textContent = sel.hidden ? "Masquée dans cette scène" : "Masquer dans cette scène";
-    layout(sel); save();
-  };
+  $("zHide").onclick = () => { if (sel) setHidden(sel, !sel.hidden); };
+}
+
+function setHidden(z, h) {   // masquer ou afficher une zone dans la scène en cours (bouton du panneau ou œil de la liste)
+  z.hidden = h; z.alpha = h ? 0 : 1;
+  if (z === sel) { press($("zHide"), h); $("zHide").textContent = h ? "Masquée dans cette scène" : "Masquer dans cette scène"; }
+  layout(z); save();
 }
 
 /* ---------------- Sauvegarde ---------------- */
