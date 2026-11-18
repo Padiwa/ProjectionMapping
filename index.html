@@ -234,6 +234,24 @@ body.show .cal-exit { display: none; }
 .field select:hover, .field input[type="text"]:hover { background: var(--color-paper-3); }
 .field select:focus-visible, .field input[type="text"]:focus-visible { outline-color: var(--color-focus); outline-offset: -3px; }
 .field select:disabled { opacity: 0.55; cursor: not-allowed; }
+/* Listes longues (animation, shader) : un bouton qui ouvre un menu de l'appli, rangé par catégories dépliables */
+.pick-native { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); opacity: 0; pointer-events: none; }
+.pick { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2xs); width: 100%; min-width: 0; min-height: 36px; padding: 0 var(--space-xs); border: 1px solid var(--color-muted); border-radius: var(--radius-input); background: var(--color-paper-2); color: var(--color-ink); text-align: left; cursor: pointer; outline: 2px solid transparent; outline-offset: -3px; transition: background-color var(--dur-micro) var(--ease-out); }
+.pick:hover { background: var(--color-paper-3); }
+.pick:focus-visible { outline-color: var(--color-focus); }
+.pick span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pick svg { flex: none; width: 16px; height: 16px; }
+.pickpop { position: fixed; inset: auto; margin: 0; padding: var(--space-3xs); overflow-y: auto; overscroll-behavior: contain; border: 1px solid var(--color-rule); border-radius: var(--radius-card); background: var(--color-paper-2); color: var(--color-ink); }
+.pickpop details { border-top: 1px solid var(--color-rule); }
+.pickpop summary { display: flex; align-items: center; justify-content: space-between; min-height: 36px; padding: 0 var(--space-xs); color: var(--color-muted); font-size: var(--text-sm, .875rem); font-weight: 600; cursor: pointer; list-style: none; }
+.pickpop summary::-webkit-details-marker { display: none; }
+.pickpop summary::after { content: "+"; font-size: var(--text-sm, 1rem); }
+.pickpop details[open] summary::after { content: "−"; }
+.pickpop summary:hover, .pickpop summary:focus-visible { color: var(--color-ink); }
+.pickpop__opt { display: block; width: 100%; min-height: 34px; padding: 0 var(--space-xs) 0 var(--space-sm); border: 0; border-radius: var(--radius-input); background: none; color: var(--color-ink); text-align: left; cursor: pointer; }
+.pickpop__opt:hover, .pickpop__opt:focus-visible { background: var(--color-paper-3); }
+.pickpop__opt[aria-current="true"] { color: var(--color-accent); font-weight: 600; }
+.pickpop__opt:disabled { opacity: .5; cursor: not-allowed; }
 .field input[type="range"] { width: 100%; min-width: 0; height: 36px; margin: 0; background: transparent; accent-color: var(--color-accent); cursor: pointer; }
 .field input[type="range"]:disabled { opacity: 0.55; cursor: not-allowed; }
 .field--name { grid-template-columns: 1fr; gap: var(--space-2xs); }
@@ -469,6 +487,10 @@ kbd { display: inline-block; min-width: 1.6em; padding: 0 var(--space-2xs); bord
           </div>
           <div id="shaderCtl" class="media" hidden>
             <label class="field"><span>Shader</span><select id="shPreset"></select></label>
+            <label class="field field--range"><span>Zoom infini</span><input id="shZoom" type="range" min="-2" max="2" step="0.05" title="Positif : on plonge vers le centre ; négatif : on recule ; 0 : arrêté"><output data-out="shZoom" data-fmt="n"></output></label>
+            <label class="field field--range"><span>Rotation</span><input id="shSpin" type="range" min="-2" max="2" step="0.05" title="Positif : sens des aiguilles d'une montre ; négatif : sens inverse ; 0 : arrêtée"><output data-out="shSpin" data-fmt="n"></output></label>
+            <label class="field field--range"><span>Spirale</span><input id="shTwist" type="range" min="-2" max="2" step="0.05" title="L'image se tord autour du centre, comme un vortex"><output data-out="shTwist" data-fmt="n"></output></label>
+            <button id="shMirror" class="btn btn--wide" type="button" aria-pressed="false" title="Retourne l'image : les mouvements propres du shader tournent dans l'autre sens">Inverser le sens du shader</button>
             <div id="shParams" class="shparams"></div>
             <div class="duo">
               <button id="bShEdit" class="btn" type="button">Modifier le code…</button>
@@ -550,6 +572,7 @@ kbd { display: inline-block; min-width: 1.6em; padding: 0 var(--space-2xs); bord
     </div>
   </aside>
 </div>
+<div id="pickPop" class="pickpop" popover role="menu"></div>
 <div id="colorPop" class="colorpop" popover aria-label="Choisir une couleur">
   <div id="cpArea" class="cp-area" tabindex="0" role="slider" aria-label="Saturation et luminosité" aria-valuetext=""><span id="cpAreaThumb" class="cp-thumb"></span></div>
   <div id="cpHue" class="cp-hue" tabindex="0" role="slider" aria-label="Teinte" aria-valuemin="0" aria-valuemax="360" aria-valuenow="0"><canvas id="cpHueCv" width="360" height="1" aria-hidden="true"></canvas><span id="cpHueThumb" class="cp-thumb cp-thumb--bar"></span></div>
@@ -1886,6 +1909,7 @@ const SH_HEAD = `#version 300 es
 precision highp float;
 uniform vec3 iResolution; uniform float iTime; uniform float iTimeDelta; uniform int iFrame; uniform vec4 iMouse;
 uniform vec3 uColorA; uniform vec3 uColorB; uniform vec3 uColorC; uniform float uScale; uniform float uDensity;
+uniform float mvZoom; uniform float mvSpin; uniform float mvTwist; uniform float mvMirror;
 out vec4 mv_out;
 vec3 mv_pal(float t) { t = fract(t); return t < .3333 ? mix(uColorA, uColorB, t * 3.) : t < .6667 ? mix(uColorB, uColorC, t * 3. - 1.) : mix(uColorC, uColorA, t * 3. - 2.); }
 float mv_hash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
@@ -1904,8 +1928,25 @@ mat2 mv_rot(float a) { float c = cos(a), s = sin(a); return mat2(c, -s, s, c); }
 vec3 mv_mix3(float t) { t = clamp(t, 0., 1.); return t < .5 ? mix(uColorA, uColorB, t * 2.) : mix(uColorB, uColorC, t * 2. - 1.); }
 #line 1
 `;
+// Mouvement commun à tous les shaders, appliqué autour du centre de l'image :
+// miroir (inverse le sens des mouvements propres du shader), rotation, spirale, puis zoom infini.
+// Le zoom infini superpose quatre fois l'image, chacune deux fois plus grande que la précédente ;
+// elles grossissent ensemble et, au bout d'un cycle, chacune a pris la place de la suivante : il boucle sans coupure.
 const SH_FOOT = `
-void main() { vec4 c = vec4(0.); mainImage(c, gl_FragCoord.xy); mv_out = vec4(c.rgb, 1.); }`;
+vec3 mv_at(vec2 fc) { vec4 c = vec4(0.); mainImage(c, fc); return c.rgb; }
+void main() {
+  vec2 C = .5 * iResolution.xy, d = gl_FragCoord.xy - C;
+  if (mvMirror > .5) d.x = -d.x;
+  d = mv_rot(-(iTime * mvSpin + mvTwist * log2(length(d) / iResolution.y + .001))) * d;
+  if (abs(mvZoom) < .01) { mv_out = vec4(mv_at(C + d), 1.); return; }
+  float f = fract(iTime * mvZoom * .25), ws = 0.;
+  vec3 c = vec3(0.);
+  for (int i = 0; i < 4; i++) {
+    float k = float(i) + f, w = pow(sin(3.14159 * k / 4.), 8.) + 1e-4;
+    c += w * mv_at(C + d * exp2(2. - k)); ws += w;
+  }
+  mv_out = vec4(c / ws, 1.);
+}`;
 const SH_PAL = { nature: ["#ff8c42", "#ffd23f", "#fff1d0"], neon: ["#29f0ff", "#ff3fd0", "#b4ff4f"], mono: ["#ffffff", "#bdbdbd", "#7a7a7a"] };
 const SHADERS = {
   plasma: { name: "Plasma", src: `uniform float uWarp; // @param 0 3 1 Ondulation
@@ -1936,33 +1977,14 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
   fragColor = vec4(mv_pal(z * .1) * mix(.25, 1., s) * smoothstep(0., .25, r), 1.);
 }` },
   kaleido: { name: "Kaléidoscope", src: `uniform float uSides; // @param 3 12 6 Branches
-uniform float uZoom; // @param -2 2 0 Zoom infini
-uniform float uTwist; // @param 0 2 0 Spirale
 
-// Une couche du kaléidoscope : toutes les couches sont le même motif, à des échelles différentes
-vec3 layer(vec2 uv) {
+void mainImage(out vec4 fragColor, in vec2 fragCoord) {
+  vec2 uv = (fragCoord - .5 * iResolution.xy) / iResolution.y / uScale;
   float seg = 6.2831 / floor(uSides), r = length(uv);
   float a = abs(mod(atan(uv.y, uv.x) + iTime * .2, seg) - seg * .5);
   vec2 p = vec2(cos(a), sin(a)) * r * 3. * uDensity;
   float v = mv_fbm(p + iTime * .3);
-  return mv_pal(v + r - iTime * .05) * (.15 + .85 * smoothstep(.25, .6, v));
-}
-
-void mainImage(out vec4 fragColor, in vec2 fragCoord) {
-  vec2 uv = (fragCoord - .5 * iResolution.xy) / iResolution.y / uScale;
-  uv *= mv_rot(uTwist * log2(length(uv) + .001));   // spirale : l'angle tourne avec la profondeur
-  if (abs(uZoom) < .01) { fragColor = vec4(layer(uv), 1.); return; }
-  // Zoom infini qui boucle : quatre couches, chacune deux fois plus grande que la précédente.
-  // Elles grossissent ensemble ; la plus grande s'efface pendant qu'une nouvelle naît au centre,
-  // et au bout d'un cycle chaque couche a pris exactement la place de la suivante : aucune coupure.
-  float f = fract(iTime * uZoom * .25);
-  // Fondu serré : à chaque instant une couche domine, le motif garde tout son contraste.
-  vec3 c = vec3(0.); float ws = 0.;
-  for (int i = 0; i < 4; i++) {
-    float k = float(i) + f, w = pow(sin(3.14159 * k / 4.), 8.) + 1e-4;
-    c += w * layer(uv * exp2(2. - k)); ws += w;
-  }
-  fragColor = vec4(c / ws, 1.);
+  fragColor = vec4(mv_pal(v + r - iTime * .05) * (.15 + .85 * smoothstep(.25, .6, v)), 1.);
 }` },
   aurora: { name: "Aurore", src: `uniform float uFlow; // @param 0 3 1 Mouvement
 
@@ -2338,28 +2360,56 @@ function shaderBuild(src) {
   gl.deleteShader(fs);
   if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) { const err = gl.getProgramInfoLog(prog) || "Le shader ne se lie pas."; gl.deleteProgram(prog); return { err }; }
   const locs = {};
-  for (const n of ["iResolution", "iTime", "iTimeDelta", "iFrame", "iMouse", "uColorA", "uColorB", "uColorC", "uScale", "uDensity"]) locs[n] = gl.getUniformLocation(prog, n);
+  for (const n of ["iResolution", "iTime", "iTimeDelta", "iFrame", "iMouse", "uColorA", "uColorB", "uColorC", "uScale", "uDensity", "mvZoom", "mvSpin", "mvTwist", "mvMirror"]) locs[n] = gl.getUniformLocation(prog, n);
   const params = shaderParams(src);
   for (const p of params) locs[p.name] = gl.getUniformLocation(prog, p.name);
   return { prog, locs, params };
 }
 const hex3 = h => { const n = parseInt(h.slice(1), 16); return [(n >> 16) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255]; };
-const shaderOf = id => ({ id, base: id, src: SHADERS[id].src, params: {} });
+const shaderOf = id => ({ id, base: id, src: SHADERS[id].src, params: {}, zoom: 0, spin: 0, twist: 0, mirror: false });
+const SH_MOVE = ["zoom", "spin", "twist", "mirror"];   // réglages de mouvement, gardés quand on change de shader
+const keepMove = (from, to) => { if (from) for (const k of SH_MOVE) if (from[k] !== undefined) to[k] = from[k]; return to; };
 // versions précédentes du code des modèles, pour mettre à jour les zones qui ne l'ont pas modifié
 const SH_OLD = { kaleido: [`uniform float uSides; // @param 3 12 6 Branches
+uniform float uZoom; // @param -2 2 0 Zoom infini
+uniform float uTwist; // @param 0 2 0 Spirale
 
-void mainImage(out vec4 fragColor, in vec2 fragCoord) {
-  vec2 uv = (fragCoord - .5 * iResolution.xy) / iResolution.y / uScale;
+// Une couche du kaléidoscope : toutes les couches sont le même motif, à des échelles différentes
+vec3 layer(vec2 uv) {
   float seg = 6.2831 / floor(uSides), r = length(uv);
   float a = abs(mod(atan(uv.y, uv.x) + iTime * .2, seg) - seg * .5);
   vec2 p = vec2(cos(a), sin(a)) * r * 3. * uDensity;
   float v = mv_fbm(p + iTime * .3);
-  fragColor = vec4(mv_pal(v + r - iTime * .05) * (.15 + .85 * smoothstep(.25, .6, v)), 1.);
+  return mv_pal(v + r - iTime * .05) * (.15 + .85 * smoothstep(.25, .6, v));
+}
+
+void mainImage(out vec4 fragColor, in vec2 fragCoord) {
+  vec2 uv = (fragCoord - .5 * iResolution.xy) / iResolution.y / uScale;
+  uv *= mv_rot(uTwist * log2(length(uv) + .001));   // spirale : l'angle tourne avec la profondeur
+  if (abs(uZoom) < .01) { fragColor = vec4(layer(uv), 1.); return; }
+  // Zoom infini qui boucle : quatre couches, chacune deux fois plus grande que la précédente.
+  // Elles grossissent ensemble ; la plus grande s'efface pendant qu'une nouvelle naît au centre,
+  // et au bout d'un cycle chaque couche a pris exactement la place de la suivante : aucune coupure.
+  float f = fract(iTime * uZoom * .25);
+  // Fondu serré : à chaque instant une couche domine, le motif garde tout son contraste.
+  vec3 c = vec3(0.); float ws = 0.;
+  for (int i = 0; i < 4; i++) {
+    float k = float(i) + f, w = pow(sin(3.14159 * k / 4.), 8.) + 1e-4;
+    c += w * layer(uv * exp2(2. - k)); ws += w;
+  }
+  fragColor = vec4(c / ws, 1.);
 }`] };
 function ensureShader(z) {
   if (!z.shader || typeof z.shader.src !== "string") z.shader = shaderOf(SH_DEFAULT);
-  const old = SH_OLD[z.shader.id];
-  if (old && old.includes(z.shader.src) && SHADERS[z.shader.id]) z.shader.src = SHADERS[z.shader.id].src;
+  const sh = z.shader, old = SH_OLD[sh.id], P = sh.params || (sh.params = {});
+  if (old && old.includes(sh.src) && SHADERS[sh.id]) {   // ancienne version d'un modèle : ses réglages de zoom passent aux réglages communs
+    sh.src = SHADERS[sh.id].src;
+    if (Number.isFinite(P.uZoom) && sh.zoom === undefined) sh.zoom = P.uZoom;
+    if (Number.isFinite(P.uTwist) && sh.twist === undefined) sh.twist = P.uTwist;
+    delete P.uZoom; delete P.uTwist;
+  }
+  const num = (v, lo, hi) => (Number.isFinite(v) ? clamp(v, lo, hi) : 0);
+  sh.zoom = num(sh.zoom, -2, 2); sh.spin = num(sh.spin, -2, 2); sh.twist = num(sh.twist, -2, 2); sh.mirror = !!sh.mirror;
   return z.shader;
 }
 
@@ -2390,6 +2440,7 @@ class Shader {
     gl.uniform1i(locs.iFrame, this.frame++); gl.uniform4f(locs.iMouse, 0, 0, 0, 0);
     gl.uniform3fv(locs.uColorA, pal[0]); gl.uniform3fv(locs.uColorB, pal[1]); gl.uniform3fv(locs.uColorC, pal[2]);
     gl.uniform1f(locs.uScale, this.z.size); gl.uniform1f(locs.uDensity, this.z.dens);
+    gl.uniform1f(locs.mvZoom, sh.zoom || 0); gl.uniform1f(locs.mvSpin, sh.spin || 0); gl.uniform1f(locs.mvTwist, sh.twist || 0); gl.uniform1f(locs.mvMirror, sh.mirror ? 1 : 0);
     for (const p of params) {
       const v = sh.params ? sh.params[p.name] : undefined;
       if (p.type === "float") gl.uniform1f(locs[p.name], Number.isFinite(v) ? v : p.def);
@@ -3240,6 +3291,7 @@ function shaderUI() {
   $("shCustomOpt").hidden = !custom;
   $("shPreset").value = custom ? "custom" : sh.id;
   $("bShReset").hidden = !custom;
+  $("shZoom").value = sh.zoom; $("shSpin").value = sh.spin; $("shTwist").value = sh.twist; press($("shMirror"), sh.mirror);
   const box = $("shParams");
   box.replaceChildren(...shaderParams(sh.src).map(p => {
     const lab = document.createElement("label"), span = document.createElement("span"), inp = document.createElement("input");
@@ -3266,9 +3318,10 @@ if (ROLE === "control") {
   for (const [id, sh] of Object.entries(SHADERS)) (groups[sh.cat] = groups[sh.cat] || []).push(new Option(sh.name, id));
   $("shPreset").replaceChildren(...SH_CATS.filter(c => groups[c]).map(c => { const og = document.createElement("optgroup"); og.label = c; og.append(...groups[c]); return og; }),
     Object.assign(new Option("Personnalisé", "custom"), { id: "shCustomOpt", hidden: true }));
+  pickMenu($("shPreset")); pickMenu(ctl.type);
   $("shPreset").onchange = () => {
     if (!sel || !SHADERS[$("shPreset").value]) return;
-    sel.shader = shaderOf($("shPreset").value); shaderUI(); save();
+    sel.shader = keepMove(sel.shader, shaderOf($("shPreset").value)); shaderUI(); save();
   };
   $("shParams").addEventListener("input", e => {
     const p = e.target.dataset.param;
@@ -3276,7 +3329,13 @@ if (ROLE === "control") {
     ensureShader(sel).params[p] = e.target.type === "color" ? e.target.value : +e.target.value;
     save();
   });
-  $("bShReset").onclick = () => { if (sel) { sel.shader = shaderOf(SHADERS[sel.shader.base] ? sel.shader.base : SH_DEFAULT); shaderUI(); save(); } };
+  for (const [id, k] of [["shZoom", "zoom"], ["shSpin", "spin"], ["shTwist", "twist"]]) $(id).addEventListener("input", e => {
+    if (!sel || sel.type !== "shader") return;
+    let v = +e.target.value; if (Math.abs(v) < .06) v = 0;   // un cran autour de 0 pour s'arrêter net
+    ensureShader(sel)[k] = v; save();
+  });
+  $("shMirror").onclick = () => { if (sel && sel.type === "shader") { const sh = ensureShader(sel); sh.mirror = !sh.mirror; press($("shMirror"), sh.mirror); save(); } };
+  $("bShReset").onclick = () => { if (sel) { sel.shader = keepMove(sel.shader, shaderOf(SHADERS[sel.shader.base] ? sel.shader.base : SH_DEFAULT)); shaderUI(); save(); } };
   // éditeur de code
   const dlg = $("shDlg"), code = $("shCode");
   $("bShEdit").onclick = () => {
@@ -3292,7 +3351,7 @@ if (ROLE === "control") {
     SHR.gl.deleteProgram(b.prog);
     const old = ensureShader(sel), keep = {};
     for (const p of b.params) if (old.params && p.name in old.params) keep[p.name] = old.params[p.name];
-    sel.shader = { id: src === (SHADERS[old.base] || {}).src ? old.base : "custom", base: old.base || SH_DEFAULT, src, params: keep };
+    sel.shader = keepMove(old, { id: src === (SHADERS[old.base] || {}).src ? old.base : "custom", base: old.base || SH_DEFAULT, src, params: keep });
     $("shErr").textContent = "";
     shaderUI(); save();
   };
@@ -3344,6 +3403,72 @@ function cpShow(hex) {   // met le carré, la barre et le code sur cette couleur
   for (const b of $("cpSwatches").children) b.setAttribute("aria-pressed", String(b.dataset.c === hex));
 }
 function cpApply() { cpDraw(); const hex = hsv2hex(cp.h, cp.s, cp.v); $("cpHex").value = hex; cpEmit(hex); }
+/* Menu des listes longues : remplace l'affichage d'un <select> (qui reste la source de la valeur) */
+let pickFrom = null;
+function pickMenu(select) {
+  const btn = document.createElement("button"), txt = document.createElement("span");
+  btn.type = "button"; btn.className = "pick"; btn.setAttribute("aria-haspopup", "menu"); btn.setAttribute("aria-expanded", "false");
+  btn.innerHTML = '<svg aria-hidden="true"><use href="#i-down"/></svg>'; btn.prepend(txt);
+  const span = select.closest("label")?.querySelector("span");
+  if (span) { span.id = span.id || select.id + "Lbl"; btn.setAttribute("aria-labelledby", span.id + " " + (txt.id = select.id + "Val")); }
+  select.classList.add("pick-native"); select.tabIndex = -1; select.setAttribute("aria-hidden", "true");
+  select.before(btn);   // le bouton devient le champ de l'étiquette
+  const refresh = () => { txt.textContent = select.selectedOptions[0] ? select.selectedOptions[0].textContent : ""; btn.disabled = select.disabled; };
+  const d = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value");
+  Object.defineProperty(select, "value", { get() { return d.get.call(this); }, set(v) { d.set.call(this, v); refresh(); }, configurable: true });
+  select.addEventListener("change", refresh);
+  btn.onclick = () => pickOpen(select, btn);
+  select._pickRefresh = refresh; refresh();
+}
+function pickOpen(select, btn) {
+  const pop = $("pickPop");
+  if (pickFrom === select && pop.matches(":popover-open")) { pop.hidePopover(); return; }
+  pickFrom = select;
+  const opt = o => {
+    const b = document.createElement("button");
+    b.type = "button"; b.className = "pickpop__opt"; b.role = "menuitemradio"; b.textContent = o.textContent; b.disabled = o.disabled;
+    b.setAttribute("aria-checked", String(o.selected)); if (o.selected) b.setAttribute("aria-current", "true");
+    b.onclick = () => { select.value = o.value; select.dispatchEvent(new Event("change", { bubbles: true })); pop.hidePopover(); btn.focus(); };
+    return b;
+  };
+  const kids = [];
+  for (const c of select.children) {
+    if (c.hidden || (c.tagName === "OPTGROUP" && c.disabled)) continue;
+    if (c.tagName === "OPTION") { kids.push(opt(c)); continue; }
+    const opts = [...c.children].filter(o => !o.hidden);
+    if (!opts.length) continue;
+    const det = document.createElement("details"), sum = document.createElement("summary");
+    sum.textContent = `${c.label} (${opts.length})`; det.append(sum, ...opts.map(opt));
+    det.open = opts.some(o => o.selected) || select.querySelectorAll("optgroup").length === 1;   // la catégorie du choix en cours est ouverte
+    kids.push(det);
+  }
+  pop.replaceChildren(...kids);
+  pop.showPopover(); btn.setAttribute("aria-expanded", "true");
+  // sous le bouton si la place suffit, sinon au-dessus ; toujours dans l'écran, avec défilement si besoin
+  const place = () => {
+    const r = btn.getBoundingClientRect(), W = Math.min(Math.max(r.width, 256), innerWidth - 16);
+    pop.style.width = W + "px"; pop.style.maxHeight = "";
+    const below = innerHeight - r.bottom - 12, above = r.top - 12, up = pop.scrollHeight > below && above > below;
+    const H = Math.min(pop.scrollHeight + 2, up ? above : below, innerHeight - 16);
+    pop.style.maxHeight = Math.max(120, H) + "px";
+    const h = pop.offsetHeight;
+    pop.style.top = Math.max(8, Math.min(up ? r.top - h - 4 : r.bottom + 4, innerHeight - h - 8)) + "px";
+    pop.style.left = Math.max(8, Math.min(r.left, innerWidth - W - 8)) + "px";
+  };
+  place();
+  pop.ontoggle = e => { if (e.newState === "closed") { btn.setAttribute("aria-expanded", "false"); pickFrom = null; } };
+  pop.querySelectorAll("details").forEach(dt => dt.addEventListener("toggle", place));
+  (pop.querySelector('[aria-current="true"]') || pop.querySelector("button, summary"))?.focus();
+  pop.querySelector('[aria-current="true"]')?.scrollIntoView({ block: "nearest" });
+}
+if (ROLE === "control") $("pickPop").addEventListener("keydown", e => {   // flèches haut et bas entre les choix et les catégories
+  if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+  e.preventDefault();
+  const items = [...$("pickPop").querySelectorAll("summary, details[open] > .pickpop__opt, :scope > .pickpop__opt")].filter(b => !b.disabled);
+  const i = items.indexOf(document.activeElement);
+  items[(i + (e.key === "ArrowDown" ? 1 : -1) + items.length) % items.length]?.focus();
+});
+
 function cpOpen(input) {
   const pop = $("colorPop");
   cpTarget = input; cpShow(input.value.toLowerCase());
