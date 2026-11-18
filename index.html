@@ -449,7 +449,7 @@ kbd { display: inline-block; min-width: 1.6em; padding: 0 var(--space-2xs); bord
             <p class="note">Touche D : lance tous les dés, aussi depuis la fenêtre projecteur. Teintes : 1 la face, 2 les points, 3 les arêtes.</p>
           </div>
           <div id="s3dCtl" class="media" hidden>
-            <div class="duo"><button id="bModel" class="btn" type="button" title="Un fichier .glb (modèle 3D avec ses animations)">Charger un modèle…</button><button id="bModelDemo" class="btn" type="button">Démonstration</button></div>
+            <div class="duo"><button id="bModel" class="btn" type="button" title="Un fichier .glb ou .gltf tout-en-un (modèle 3D avec ses animations)">Charger un modèle…</button><button id="bModelDemo" class="btn" type="button">Démonstration</button></div>
             <p id="s3dName" class="note"></p>
             <label class="field"><span>Animation</span><select id="s3dClip"></select></label>
             <label class="field field--range"><span>Rotation</span><input id="s3dRot" type="range" min="0" max="360" step="1"><output data-out="s3dRot" data-fmt="deg"></output></label>
@@ -462,7 +462,7 @@ kbd { display: inline-block; min-width: 1.6em; padding: 0 var(--space-2xs); bord
             <label class="field field--range"><span>Droite</span><input id="s3dDz" type="range" min="0.2" max="3" step="0.05"><output data-out="s3dDz" data-fmt="n"></output></label>
             <label class="field field--range"><span>Hauteur</span><input id="s3dDy" type="range" min="0.2" max="3" step="0.05"><output data-out="s3dDy" data-fmt="n"></output></label>
             <p id="s3dCal" class="note" role="status"></p>
-            <input type="file" id="fModel" accept=".glb,model/gltf-binary" hidden>
+            <input type="file" id="fModel" accept=".glb,.gltf,model/gltf-binary,model/gltf+json" hidden>
           </div>
           <div id="shaderCtl" class="media" hidden>
             <label class="field"><span>Shader</span><select id="shPreset"></select></label>
@@ -2380,7 +2380,7 @@ const CUBE_W = [[-1, 1, -1], [-1, 1, 1], [1, 1, -1], [1, 1, 1], [-1, -1, 1], [1,
 function sanitizeS3d(o) {
   const d = o && typeof o === "object" ? o : {}, num = (v, def, lo, hi) => (Number.isFinite(v) ? clamp(v, lo, hi) : def);
   const dims = Array.isArray(d.dims) && d.dims.length === 3 && d.dims.every(Number.isFinite) ? d.dims.map(v => clamp(v, .1, 10)) : [1, 1, 1];
-  return { rot: num(d.rot, 0, 0, 360), spin: d.spin !== false, y: num(d.y, 0, -1, 1), light: num(d.light, 1, 0, 3), frame: num(d.frame, .04, 0, .3), clip: Math.max(0, Math.round(num(d.clip, 0, 0, 999))), dims };
+  return { rot: num(d.rot, 0, 0, 360), spin: d.spin !== false, y: num(d.y, 0, -1, 1), light: num(d.light, 1, 0, 3), frame: num(d.frame, .04, 0, .3), clip: Math.round(num(d.clip, 0, -1, 999)), dims };
 }
 function eigSym(A0) {   // valeurs et vecteurs propres d'une matrice symétrique (méthode de Jacobi)
   const n = A0.length, A = A0.map(r => r.slice()), V = A0.map((_, i) => A0.map((_, j) => (i === j ? 1 : 0)));
@@ -2496,6 +2496,13 @@ class Scene3D {
     this.demo = new T.Mesh(new T.TorusKnotGeometry(.32, .11, 180, 28), new T.MeshStandardMaterial({ metalness: .35, roughness: .3 }));
     this.demo.castShadow = true;
   }
+  clipOf(c) {   // −1 : au chargement, une animation calme si le modèle en a une (repos, marche), sinon la première
+    const n = this.clips ? this.clips.length : 0;
+    if (!n) return 0;
+    if (c >= 0) return Math.min(c, n - 1);
+    for (const re of [/^idle$/i, /idle|repos/i, /^walk|marche/i, /fly|vol/i]) { const i = this.clips.findIndex(k => re.test(k.name || "")); if (i >= 0) return i; }
+    return 0;
+  }
   dispose() {
     if (!this.scene) return;
     this.scene.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material && o.material !== this.frameMat) o.material.dispose(); });
@@ -2542,7 +2549,7 @@ class Scene3D {
       if (MEDIA.has(this.src)) this.load();
       else if (Date.now() - this.asked > 3000) { this.asked = Date.now(); send({ type: "needMedia", id: this.src }); }
     }
-    if (this.state !== "ready") { this.placeholder(g, w, h, this.state === "bad" ? "Modèle 3D illisible (.glb attendu)" : this.state === "missing" ? `Modèle introuvable ici : ${z.mname || "?"}` : "Chargement du modèle…"); return; }
+    if (this.state !== "ready") { this.placeholder(g, w, h, this.state === "bad" ? "Modèle 3D illisible (.glb, ou .gltf avec tout dedans)" : this.state === "missing" ? `Modèle introuvable ici : ${z.mname || "?"}` : "Chargement du modèle…"); return; }
     if (!zone.v || !zone.bb) return;
     // calage : recalculé seulement quand les sommets, le cadrage ou les proportions changent
     const key = JSON.stringify([zone.v, zone.bb, s.dims, VW, VH]);
@@ -2573,9 +2580,10 @@ class Scene3D {
     this.pivot.position.y = this.isDemo ? s.y * hh * .6 : -hh + (s.y + 1) / 2 * hh;
     this.pivot.rotation.y = s.rot * Math.PI / 180 + (s.spin ? this.t * .5 : 0);
     if (this.isDemo) { this.demo.material.color.set(cols[2]); this.demo.rotation.x = this.t * .6; }
-    if (this.mixer && this.clips.length && this.clipIdx !== s.clip) {
-      this.mixer.stopAllAction(); this.clipIdx = s.clip;
-      this.mixer.clipAction(this.clips[Math.min(s.clip, this.clips.length - 1)]).play();
+    const ci = this.clipOf(s.clip);
+    if (this.mixer && this.clips.length && this.clipIdx !== ci) {
+      this.mixer.stopAllAction(); this.clipIdx = ci;
+      this.mixer.clipAction(this.clips[ci]).play();
     }
     const r = r3(), q = Math.min(DPR, 1.5), RW = Math.max(1, Math.round(w * q)), RH = Math.max(1, Math.round(h * q));
     const cv = r.domElement;
@@ -3405,7 +3413,7 @@ function s3dUI() {
   $("s3dName").textContent = sel.media ? "Modèle : " + (sel.mname || "?") : "Objet de démonstration";
   $("s3dClip").replaceChildren(...(clips.length ? clips.map((c, i) => new Option(c.name || `Animation ${i + 1}`, String(i))) : [new Option("Aucune", "0")]));
   $("s3dClip").disabled = !clips.length;
-  $("s3dClip").value = String(Math.min(s.clip, Math.max(0, clips.length - 1)));
+  $("s3dClip").value = String(sel.anim && sel.anim.clipOf ? sel.anim.clipOf(s.clip) : 0);
   $("s3dRot").value = s.rot; $("s3dY").value = s.y; $("s3dLight").value = s.light; $("s3dFrame").value = s.frame;
   $("s3dDx").value = s.dims[0]; $("s3dDz").value = s.dims[1]; $("s3dDy").value = s.dims[2];
   press($("s3dSpin"), s.spin);
@@ -3427,10 +3435,10 @@ if (ROLE === "control") {
   $("fModel").onchange = async e => {
     const f = e.target.files[0], z = pickFor; e.target.value = ""; pickFor = null;
     if (!f || !z || !zones.includes(z)) return;
-    if (!/\.glb$/i.test(f.name)) { toast("Choisis un modèle 3D au format .glb"); return; }
+    if (!/\.(glb|gltf)$/i.test(f.name)) { toast("Choisis un modèle 3D au format .glb ou .gltf"); return; }
     const id = "m" + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
-    const kept = await mediaPut({ id, name: f.name, type: "model/gltf-binary", blob: f });
-    z.media = id; z.mname = f.name; z.s3d = { ...sanitizeS3d(z.s3d), clip: 0 };
+    const kept = await mediaPut({ id, name: f.name, type: /\.gltf$/i.test(f.name) ? "model/gltf+json" : "model/gltf-binary", blob: f });
+    z.media = id; z.mname = f.name; z.s3d = { ...sanitizeS3d(z.s3d), clip: -1 };
     if (z === sel) s3dUI();
     save();
     if (!kept) toast("Modèle chargé, mais il ne sera pas mémorisé dans ce navigateur");
