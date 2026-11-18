@@ -47,6 +47,8 @@
   --color-error: oklch(72% 0.16 27);
   --color-handle: oklch(98% 0.004 85);
   --color-perch: oklch(71% 0.17 25);
+  /* sélecteur de couleur : le blanc, le noir et le cercle des teintes sont l'outil lui-même */
+  --cp-white: #ffffff; --cp-black: #000000;
 
   --font-body: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   --font-display: var(--font-body);
@@ -244,6 +246,13 @@ body.show .cal-exit { display: none; }
 .colorpop .field--range { grid-template-columns: 5.5rem minmax(0, 1fr) 2.25rem; }
 .colorpop .field input[type="text"] { background: var(--color-paper); font-family: var(--font-mono); }
 .colorpop .note { margin-top: 0; }
+.cp-area { position: relative; height: 150px; border-radius: var(--radius-input); background: linear-gradient(to top, var(--cp-black), transparent), linear-gradient(to right, var(--cp-white), transparent), var(--cp-base, var(--cp-white)); cursor: crosshair; touch-action: none; }
+.cp-hue { position: relative; height: 14px; margin: var(--space-xs) var(--space-2xs); cursor: pointer; touch-action: none; }
+#cpHueCv { position: absolute; inset: 0; width: 100%; height: 100%; border-radius: var(--radius-input); }
+.cp-hue::before { content: ""; position: absolute; inset: -12px 0; }
+.cp-area:focus-visible, .cp-hue:focus-visible { outline-offset: 2px; }
+.cp-thumb { position: absolute; width: 16px; height: 16px; translate: -50% -50%; border: 2px solid var(--cp-white); border-radius: 50%; outline: 1px solid color-mix(in oklab, var(--cp-black) 60%, transparent); pointer-events: none; }
+.cp-thumb--bar { top: 50%; }
 .colorpop__swatches { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: var(--space-2xs); margin-bottom: var(--space-xs); }
 .swatch { position: relative; aspect-ratio: 1; min-height: 24px; padding: 0; border: 1px solid var(--color-rule); border-radius: var(--radius-input); cursor: pointer; transition: border-color var(--dur-micro) var(--ease-out); }
 .swatch::before { content: ""; position: absolute; inset: -2px; }
@@ -500,10 +509,9 @@ kbd { display: inline-block; min-width: 1.6em; padding: 0 var(--space-2xs); bord
   </aside>
 </div>
 <div id="colorPop" class="colorpop" popover aria-label="Choisir une couleur">
+  <div id="cpArea" class="cp-area" tabindex="0" role="slider" aria-label="Saturation et luminosité" aria-valuetext=""><span id="cpAreaThumb" class="cp-thumb"></span></div>
+  <div id="cpHue" class="cp-hue" tabindex="0" role="slider" aria-label="Teinte" aria-valuemin="0" aria-valuemax="360" aria-valuenow="0"><canvas id="cpHueCv" width="360" height="1" aria-hidden="true"></canvas><span id="cpHueThumb" class="cp-thumb cp-thumb--bar"></span></div>
   <div id="cpSwatches" class="colorpop__swatches" role="group" aria-label="Nuancier"></div>
-  <label class="field field--range"><span>Teinte</span><input id="cpH" type="range" min="0" max="360" step="1"><output data-out="cpH" data-fmt="n"></output></label>
-  <label class="field field--range"><span>Saturation</span><input id="cpS" type="range" min="0" max="100" step="1"><output data-out="cpS" data-fmt="n"></output></label>
-  <label class="field field--range"><span>Luminosité</span><input id="cpL" type="range" min="0" max="100" step="1"><output data-out="cpL" data-fmt="n"></output></label>
   <label class="field"><span>Code</span><input id="cpHex" type="text" maxlength="7" spellcheck="false" autocomplete="off" aria-describedby="cpHelp"></label>
   <p id="cpHelp" class="note">Au format #rrggbb, par exemple #ff8800.</p>
 </div>
@@ -2893,25 +2901,38 @@ if (ROLE === "control") {
 const CP_SWATCHES = ["#ffffff", "#ffe6b3", "#ffd23f", "#ff8c42", "#ff3b3b", "#ff9ec7", "#ff3fd0", "#b57bff",
   "#7a6bff", "#3b82f6", "#8fd3ff", "#29f0ff", "#00ffe1", "#4dff7a", "#b4ff4f", "#9a9a9a"];
 let cpTarget = null;
-function hex2hsl(hex) {
-  const [r, g, b] = hex3(hex), mx = Math.max(r, g, b), mn = Math.min(r, g, b), l = (mx + mn) / 2, d = mx - mn;
-  let h = 0, sat = 0;
-  if (d) { sat = d / (1 - Math.abs(2 * l - 1)); h = mx === r ? ((g - b) / d) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4; h = (h * 60 + 360) % 360; }
-  return [h, sat, l];
-}
 function cpEmit(hex) {   // envoie la couleur au champ d'origine, comme s'il avait été modifié à la main
   if (!cpTarget) return;
   cpTarget.value = hex;
   cpTarget.dispatchEvent(new Event("input", { bubbles: true }));
   for (const b of $("cpSwatches").children) b.setAttribute("aria-pressed", String(b.dataset.c === hex));
 }
-function cpShow(hex) {   // met les curseurs et le code sur cette couleur
-  const [h, sat, l] = hex2hsl(hex);
-  $("cpH").value = Math.round(h); $("cpS").value = Math.round(sat * 100); $("cpL").value = Math.round(l * 100);
+const cp = { h: 0, s: 0, v: 1 };   // teinte 0-360, saturation et valeur 0-1 : le carré et la barre
+function hsv2hex(h, sat, v) {
+  const f = n => { const k = (n + h / 60) % 6; return v - v * sat * Math.max(0, Math.min(k, 4 - k, 1)); };
+  return "#" + [f(5), f(3), f(1)].map(x => Math.round(x * 255).toString(16).padStart(2, "0")).join("");
+}
+function hex2hsv(hex) {
+  const [r, g, b] = hex3(hex), mx = Math.max(r, g, b), d = mx - Math.min(r, g, b);
+  let h = 0;
+  if (d) { h = mx === r ? ((g - b) / d) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4; h = (h * 60 + 360) % 360; }
+  return [h, mx ? d / mx : 0, mx];
+}
+function cpDraw() {   // place les repères du carré et de la barre
+  $("cpArea").style.setProperty("--cp-base", hsv2hex(cp.h, 1, 1));
+  Object.assign($("cpAreaThumb").style, { left: cp.s * 100 + "%", top: (1 - cp.v) * 100 + "%" });
+  $("cpHueThumb").style.left = cp.h / 3.6 + "%";
+  $("cpHue").setAttribute("aria-valuenow", String(Math.round(cp.h)));
+  $("cpArea").setAttribute("aria-valuetext", `saturation ${Math.round(cp.s * 100)} %, luminosité ${Math.round(cp.v * 100)} %`);
+}
+function cpShow(hex) {   // met le carré, la barre et le code sur cette couleur
+  const [h, sat, v] = hex2hsv(hex);
+  if (sat > 0 && v > 0) cp.h = h;   // un gris ou un noir n'a pas de teinte : on garde celle d'avant
+  cp.s = sat; cp.v = v; cpDraw();
   if (document.activeElement !== $("cpHex")) $("cpHex").value = hex;
   for (const b of $("cpSwatches").children) b.setAttribute("aria-pressed", String(b.dataset.c === hex));
-  syncOutputs();
 }
+function cpApply() { cpDraw(); const hex = hsv2hex(cp.h, cp.s, cp.v); $("cpHex").value = hex; cpEmit(hex); }
 function cpOpen(input) {
   const pop = $("colorPop");
   cpTarget = input; cpShow(input.value.toLowerCase());
@@ -2932,9 +2953,27 @@ if (ROLE === "control") {
     b.onclick = () => { cpShow(c); cpEmit(c); };
     return b;
   }));
-  for (const id of ["cpH", "cpS", "cpL"]) $(id).addEventListener("input", () => {
-    const hex = hsl2hex(+$("cpH").value, +$("cpS").value / 100, +$("cpL").value / 100);
-    $("cpHex").value = hex; cpEmit(hex);
+  // carré : glisser pour la saturation (horizontal) et la luminosité (vertical) ; barre : glisser pour la teinte
+  const drag = (el, fn) => {
+    const at = e => { const r = el.getBoundingClientRect(); fn(clamp((e.clientX - r.left) / r.width, 0, 1), clamp((e.clientY - r.top) / r.height, 0, 1)); cpApply(); };
+    el.addEventListener("pointerdown", e => { e.preventDefault(); el.setPointerCapture(e.pointerId); el.focus(); at(e); });
+    el.addEventListener("pointermove", e => { if (el.hasPointerCapture(e.pointerId)) at(e); });
+  };
+  drag($("cpArea"), (x, y) => { cp.s = x; cp.v = 1 - y; });
+  drag($("cpHue"), x => { cp.h = x * 360; });
+  { const g = $("cpHueCv").getContext("2d"); for (let x = 0; x < 360; x++) { g.fillStyle = hsv2hex(x, 1, 1); g.fillRect(x, 0, 1, 1); } }   // le spectre des teintes
+  // clavier : flèches (Maj pour aller plus vite) ; les flèches ne déplacent pas la zone en même temps
+  $("cpArea").addEventListener("keydown", e => {
+    const st = e.shiftKey ? .1 : .02, d = { ArrowLeft: [-st, 0], ArrowRight: [st, 0], ArrowUp: [0, st], ArrowDown: [0, -st] }[e.key];
+    if (!d) return;
+    e.preventDefault(); e.stopPropagation();
+    cp.s = clamp(cp.s + d[0], 0, 1); cp.v = clamp(cp.v + d[1], 0, 1); cpApply();
+  });
+  $("cpHue").addEventListener("keydown", e => {
+    const st = e.shiftKey ? 10 : 2, d = { ArrowLeft: -st, ArrowDown: -st, ArrowRight: st, ArrowUp: st }[e.key];
+    if (!d) return;
+    e.preventDefault(); e.stopPropagation();
+    cp.h = clamp(cp.h + d, 0, 360); cpApply();
   });
   $("cpHex").addEventListener("input", () => {
     let v = $("cpHex").value.trim().toLowerCase();
