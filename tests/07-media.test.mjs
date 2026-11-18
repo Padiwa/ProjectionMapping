@@ -1,0 +1,20 @@
+export const title = "zone Média : une image chargée, gardée, envoyée au projecteur";
+export default async t => {
+  const p = await t.app();
+  await t.add("media");
+  const [fc] = await Promise.all([p.waitForEvent("filechooser"), p.click("#bPick")]);
+  await fc.setFiles(t.fixture("rouge.png")); await p.waitForTimeout(800);
+  const z = (await t.zones()).at(-1);
+  t.ok(z.type === "media" && z.mname === "rouge.png" && /rouge\.png/.test(await p.textContent("#mName")), "image chargée, nom affiché");
+  const c = await t.at(t.centre(z.q));
+  let [col] = await t.rgb(p, [c], 4);
+  t.ok(col[0] > 180 && col[1] < 70 && col[2] < 70, `l'image s'affiche dans la zone (rgb ${col.join(", ")})`);
+  await t.reload();
+  [col] = await t.rgb(p, [c], 4);
+  t.ok(col[0] > 180 && col[1] < 70, `rechargement : l'image est gardée dans le navigateur (rgb ${col.join(", ")})`);
+  const out = await t.output();
+  await p.click("#bShow"); await out.waitForTimeout(2500);
+  const W = await out.evaluate(() => [innerWidth, innerHeight]), oc = t.centre(z.q);
+  const [oc2] = await t.rgb(out, [[oc[0] * W[0], oc[1] * W[1]]], 4);
+  t.ok(oc2[0] > 180 && oc2[1] < 70, `la sortie projecteur reçoit l'image (rgb ${oc2.join(", ")})`);
+};

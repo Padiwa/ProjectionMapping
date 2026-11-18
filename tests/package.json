@@ -1,0 +1,7 @@
+{
+  "name": "mapping-vivant-tests",
+  "private": true,
+  "type": "module",
+  "scripts": { "test": "node run.mjs" },
+  "devDependencies": { "playwright-core": "1.48.2" }
+}

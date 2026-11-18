@@ -1,0 +1,28 @@
+export const title = "menus Animation et Shader : catégories dépliables, dans l'écran, au clavier";
+export const viewport = { width: 1280, height: 640 };
+export default async t => {
+  const p = await t.app();
+  await t.pickZone(0);
+  const typeBtn = p.locator("#cType").locator("xpath=preceding-sibling::button[1]");
+  t.ok((await typeBtn.textContent()).trim() === await p.$eval("#cType", s => s.selectedOptions[0].textContent), `bouton Animation : « ${(await typeBtn.textContent()).trim()} »`);
+  await typeBtn.click(); await p.waitForTimeout(200);
+  t.ok(await p.locator("#pickPop .pickpop__opt").count() === 11, "menu Animation : 11 choix pour une zone plate");
+  await p.locator("#pickPop .pickpop__opt", { hasText: "Shader" }).click(); await p.waitForTimeout(300);
+  t.ok(await p.inputValue("#cType") === "shader" && !(await p.isHidden("#shaderCtl")), "choisir dans le menu change l'animation");
+  const shBtn = p.locator("#shPreset").locator("xpath=preceding-sibling::button[1]");
+  await shBtn.click(); await p.waitForTimeout(200);
+  const cats = await p.$$eval("#pickPop summary", s => s.map(x => x.textContent));
+  t.ok(cats.length === 5, `menu Shader : ${cats.join(" · ")}`);
+  for (const d of await p.$$("#pickPop details:not([open]) summary")) await d.click();
+  const box = await p.$eval("#pickPop", e => { const r = e.getBoundingClientRect(); return [r.top, r.bottom, e.scrollHeight > e.clientHeight]; });
+  t.ok(await p.locator("#pickPop .pickpop__opt").count() === 28 && box[0] >= 0 && box[1] <= 640 && box[2], "tout déplié : 28 shaders, le menu reste dans l'écran et défile");
+  const last = p.locator("#pickPop .pickpop__opt").last(), name = (await last.textContent()).trim();
+  await last.click(); await p.waitForTimeout(300);
+  t.ok((await shBtn.textContent()).trim() === name && !(await p.evaluate(() => document.getElementById("pickPop").matches(":popover-open"))), `dernier shader choisi (« ${name} »), menu refermé`);
+  await shBtn.focus(); await p.keyboard.press("Enter"); await p.waitForTimeout(150);
+  const f1 = await p.evaluate(() => document.activeElement.textContent.trim());
+  await p.keyboard.press("ArrowDown");
+  const f2 = await p.evaluate(() => document.activeElement.textContent.trim());
+  t.ok(f1 === name && f2 !== f1, "clavier : le menu s'ouvre sur le choix en cours, les flèches avancent");
+  await p.keyboard.press("Escape");
+};
