@@ -101,6 +101,13 @@
   <label><span>Taille</span><input id="eSize" type="range" min="0.4" max="2.5" step="0.05"></label>
   <label><span>Énergie</span><input id="eEnergy" type="range" min="0.3" max="2.5" step="0.05"></label>
 
+  <h2>Sauvegarde</h2>
+  <div class="row">
+    <button id="bExport" title="Télécharge le calage (zones, grilles, perchoirs, lutin) dans un fichier .json">💾 Exporter le calage</button>
+    <button id="bImport" title="Recharge un calage exporté (remplace le calage actuel)">📂 Importer</button>
+  </div>
+  <input type="file" id="fImport" accept=".json,application/json" hidden>
+
   <h2>Affichage</h2>
   <div class="row">
     <button id="bOut">🖥️ Ouvrir la sortie projecteur</button>
@@ -1111,6 +1118,13 @@ function fitStage() {
 }
 fitStage();
 const KEY = "mapping-vivant-v1";
+// Propriétés d'une zone qui sont sauvegardées, exportées, dupliquées et envoyées à la sortie
+const ZKEYS = ["type", "pal", "dens", "speed", "size", "feather", "fit", "q", "warp"];
+const zoneData = z => Object.fromEntries(ZKEYS.map(k => [k, z[k]]));
+const isPt = p => Array.isArray(p) && p.length === 2 && p.every(Number.isFinite);
+const validWarp = w => !!w && Number.isInteger(w.nx) && Number.isInteger(w.ny) && w.nx >= 2 && w.nx <= 6 && w.ny >= 2 && w.ny <= 6 &&
+  Array.isArray(w.d) && w.d.length === w.ny && w.d.every(r => Array.isArray(r) && r.length === w.nx && r.every(isPt));
+const validZone = o => !!o && !!ANIMS[o.type] && Array.isArray(o.q) && o.q.length === 4 && o.q.every(isPt);
 let zones = [], sel = null, selCorner = -1, selPt = null, grid = false, paused = false;
 const DPR = Math.min(window.devicePixelRatio || 1, 2);
 let uid = 1;
@@ -1234,7 +1248,9 @@ function makeZone(o) {
   const z = Object.assign({ id: uid++, type: "birds", pal: "nature", dens: 1, speed: 1, size: 1, feather: .08, fit: "warp",
     q: [[.3, .3], [.7, .3], [.7, .7], [.3, .7]] }, o);
   z.q = z.q.map(p => p.slice());
-  z.warp = o.warp && o.warp.d ? cloneWarp(o.warp) : flatWarp(2, 2);
+  z.warp = validWarp(o.warp) ? cloneWarp(o.warp) : flatWarp(2, 2);
+  for (const [k, v] of [["dens", 1], ["speed", 1], ["size", 1], ["feather", .08]]) if (!Number.isFinite(z[k])) z[k] = v;
+  if (z.fit !== "cut") z.fit = "warp";
   z.cv = document.createElement("canvas"); z.cv.className = "zone";
   if (!GL) stage.appendChild(z.cv);
   z.g = z.cv.getContext("2d");
@@ -1377,7 +1393,7 @@ for (const k of ["dens", "speed", "size", "feather"]) ctl[k].oninput = () => {
 $("bDel").onclick = () => { if (sel) { removeZone(sel); save(); } };
 $("bDup").onclick = () => {
   if (!sel) return;
-  const s = sel, z = makeZone({ type: s.type, pal: s.pal, dens: s.dens, speed: s.speed, size: s.size, feather: s.feather, fit: s.fit, q: s.q.map(([x, y]) => [x + .04, y + .04]), warp: s.warp });
+  const z = makeZone({ ...zoneData(sel), q: sel.q.map(([x, y]) => [x + .04, y + .04]) });
   select(z); save();
 };
 $("bRot").onclick = () => {
@@ -1410,6 +1426,48 @@ $("bReset").onclick = () => {
   Object.assign(elfCfg, ELF_DEFAULTS); saveElf(); elfUI();
   elf.zone = null; sparks.length = 0;
   $("bReset").textContent = "Réinitialiser";
+};
+
+/* ---------------- Export / import du calage ---------------- */
+// Fichier .json avec zones, grilles, perchoirs et réglages du lutin (les fichiers médias ne sont pas inclus).
+function exportConfig() {
+  const data = {
+    app: "mapping-vivant", version: 1, exported: new Date().toISOString(),
+    zones: zones.map(zoneData),
+    elf: { on: elfCfg.on, edge: elfCfg.edge, size: elfCfg.size, energy: elfCfg.energy, perches: perches.map(p => ({ a: p.a, b: p.b })) }
+  };
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([JSON.stringify(data, null, 1)], { type: "application/json" }));
+  a.download = `mapping-vivant-${new Date().toISOString().slice(0, 10)}.json`;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  toast("Calage exporté");
+}
+function importConfig(data) {
+  if (!data || data.app !== "mapping-vivant" || !Array.isArray(data.zones)) throw new Error("format inconnu");
+  const list = data.zones.filter(validZone);
+  if (drawMode) $("bDraw").click();
+  [...zones].forEach(removeZone);
+  list.forEach(o => makeZone(o));
+  [...perches].forEach(removePerch);
+  const e = data.elf || {};
+  for (const k of Object.keys(elfCfg)) delete elfCfg[k];
+  Object.assign(elfCfg, ELF_DEFAULTS, {
+    on: !!e.on, edge: ["perches", "top", "bottom", "mixed"].includes(e.edge) ? e.edge : ELF_DEFAULTS.edge,
+    size: Number.isFinite(e.size) ? e.size : 1, energy: Number.isFinite(e.energy) ? e.energy : 1
+  });
+  (Array.isArray(e.perches) ? e.perches : []).filter(p => p && isPt(p.a) && isPt(p.b)).forEach(p => makePerch(p.a, p.b));
+  elf.zone = null; sparks.length = 0;
+  savePerches(); elfUI(); save(); select(zones[0] || null);
+  return list.length;
+}
+$("bExport").onclick = exportConfig;
+$("bImport").onclick = () => $("fImport").click();
+$("fImport").onchange = async e => {
+  const f = e.target.files[0]; e.target.value = "";
+  if (!f) return;
+  try { const n = importConfig(JSON.parse(await f.text())); toast(`Calage importé : ${n} zone${n > 1 ? "s" : ""}`); }
+  catch (err) { toast("Fichier non reconnu : choisis un export de Mapping vivant (.json)"); }
 };
 
 function toggleFull() {
@@ -1458,10 +1516,10 @@ addEventListener("keydown", e => {
 /* ---------------- Sauvegarde ---------------- */
 function save() {
   if (ROLE === "output") return;   // la sortie ne fait que suivre le contrôle
-  try { localStorage.setItem(KEY, JSON.stringify(zones.map(z => ({ type: z.type, pal: z.pal, dens: z.dens, speed: z.speed, size: z.size, feather: z.feather, fit: z.fit, q: z.q, warp: z.warp })))); } catch (e) {}
+  try { localStorage.setItem(KEY, JSON.stringify(zones.map(zoneData))); } catch (e) {}
 }
 function load() {
-  try { const d = JSON.parse(localStorage.getItem(KEY) || "null"); if (Array.isArray(d) && d.length) { d.forEach(o => ANIMS[o.type] && makeZone(o)); return true; } } catch (e) {}
+  try { const d = JSON.parse(localStorage.getItem(KEY) || "null"); if (Array.isArray(d) && d.length) { d.filter(validZone).forEach(o => makeZone(o)); return zones.length > 0; } } catch (e) {}
   return false;
 }
 function defaults() {
@@ -1830,7 +1888,7 @@ addEventListener("resize", () => { relayout(); if (ROLE === "output") hello(fals
 function snapshot() {
   return {
     type: "state",
-    zones: zones.map(z => ({ id: z.id, type: z.type, pal: z.pal, dens: z.dens, speed: z.speed, size: z.size, feather: z.feather, fit: z.fit, q: z.q, warp: z.warp })),
+    zones: zones.map(z => ({ id: z.id, ...zoneData(z) })),
     sel: sel ? sel.id : null, selCorner, selPt,
     perches: perches.map(p => ({ a: p.a, b: p.b })), selPerch: perches.indexOf(selPerch),
     elf: { on: elfCfg.on, edge: elfCfg.edge, size: elfCfg.size, energy: elfCfg.energy },
