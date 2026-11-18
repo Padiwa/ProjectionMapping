@@ -4,147 +4,368 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Mapping vivant</title>
+<meta name="description" content="Régie de projection mapping : cale des zones sur un mur, choisis leurs animations ou tes vidéos, puis lance le spectacle sur le projecteur.">
 <style>
-  html,body{margin:0;height:100%;background:#000;overflow:hidden;font-family:system-ui,-apple-system,"Segoe UI",sans-serif;color:#eee;touch-action:none;user-select:none;-webkit-user-select:none}
-  #stage{position:fixed;left:0;top:0;width:100%;height:100%;overflow:hidden}
-  .zone{position:absolute;left:0;top:0;transform-origin:0 0;pointer-events:none}
-  #fx{position:absolute;left:0;top:0;width:100%;height:100%;z-index:5;pointer-events:none}
-  #gl{position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none}
-  #overlay{position:fixed;left:0;top:0;width:100%;height:100%;pointer-events:none}
-  /* Contrôle relié à une sortie : la scène prend le format du projecteur */
-  body.linked{background:#111114}
-  body.linked #stage{background:#000;outline:1px solid #3a3a44}
-  /* Fenêtre de sortie : la scène seule, sans interface */
-  body.output #panel{display:none}
-  body.output .handle{pointer-events:none}
-  #overlay svg{position:absolute;inset:0;width:100%;height:100%}
-  .handle{position:absolute;width:30px;height:30px;margin:-15px 0 0 -15px;border-radius:50%;border:2px solid #fff;background:rgba(255,255,255,.15);pointer-events:auto;cursor:grab;box-sizing:border-box;touch-action:none}
-  .handle.sel{background:#ffcf4a;border-color:#ffcf4a}
-  .handle.move{width:44px;height:44px;margin:-22px 0 0 -22px;border-style:dashed;display:flex;align-items:center;justify-content:center;font-size:20px;background:rgba(0,0,0,.55)}
-  .handle:active{cursor:grabbing}
-  .handle.perch{width:24px;height:24px;margin:-12px 0 0 -12px;border-radius:5px;border-color:#ff6b6b;background:rgba(255,90,90,.25)}
-  .handle.perch.sel{background:#ff6b6b}
-  .handle.pt{width:18px;height:18px;margin:-9px 0 0 -9px;border-color:#ffcf4a;background:rgba(255,207,74,.18)}
-  .handle.pt.sel{background:#ffcf4a}
-  body.draw #stage{cursor:crosshair}
-  body.show #overlay,body.show #panel{display:none}
-  body.show{cursor:none}
-  #panel{position:fixed;top:12px;left:12px;width:270px;max-height:calc(100% - 24px);overflow:auto;background:rgba(18,18,22,.92);border:1px solid #333;border-radius:12px;padding:12px 14px;font-size:13px;box-shadow:0 8px 30px rgba(0,0,0,.6);z-index:10}
-  #panel h1{font-size:15px;margin:0 0 8px;font-weight:650;letter-spacing:.02em}
-  #panel h2{font-size:11px;text-transform:uppercase;letter-spacing:.08em;color:#999;margin:14px 0 6px;font-weight:600}
-  .row{display:flex;gap:6px;flex-wrap:wrap}
-  button,select{font:inherit;color:#eee;background:#2a2a31;border:1px solid #444;border-radius:8px;padding:6px 9px;cursor:pointer}
-  button:hover{background:#363640}
-  button.on{background:#ffcf4a;color:#111;border-color:#ffcf4a}
-  button.danger{border-color:#7a3030}
-  label{display:flex;justify-content:space-between;align-items:center;gap:8px;margin:6px 0}
-  label span{flex:0 0 78px;color:#ccc}
-  input[type=range]{flex:1;accent-color:#ffcf4a}
-  select{flex:1}
-  .hint{color:#999;font-size:11.5px;line-height:1.45;margin-top:10px}
-  kbd{background:#333;border-radius:4px;padding:0 4px;font-size:11px}
-  #toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:rgba(20,20,20,.85);padding:8px 14px;border-radius:8px;font-size:13px;opacity:0;transition:opacity .4s;pointer-events:none;z-index:20}
-  #collapse{position:absolute;top:8px;right:8px;padding:2px 8px}
-  #panel.min > :not(h1):not(#collapse){display:none}
+/* Hallmark · shape: app screen · genre: modern-minimal · theme: brand · redesign: full
+ * paper: oklch(17% 0.008 85) · accent: oklch(87% 0.155 85) · display: system-ui · body: system-ui
+ * nav: a docked inspector, left column, kept from the old floating panel · signature: the zone list, front to back, beside the stage · states: empty, selected, linked, collapsed, show
+ * axes: dark/grotesk-sans/chromatic-yellow · posture: restrained · surface: absolute (the stage only) · contrast: pass · v2.0.0 */
+/* Hallmark · pre-emit critique: P4 H4 E4 S4 R4 V3 · weakest: V, an inspector beside a canvas is the category's own shape; kept it because the user asked for a console, and made the zone list (draw order, front first) the one object the tool is known by */
+/* Hallmark · waive 7b · surface: absolute on --color-stage alone, the panel paper is tinted · the stage is projected light, so any tint on it lights the wall */
+/* Hallmark · waive 39b · the 56px buttons are zone rows of two lines, a name over its summary · a zone row is a list row of the stage, read like a table row, not a control */
+/* Hallmark · waive 72 · the text past the aside's foot is the inspector scrolled inside its own column · the panel scrolls its zone settings, nothing touches the visible edge */
+/* Hallmark · answered F4 · .btn.on is the pressed state of a toggle (Mire, Pause, Caméra), a 16% accent tint, never a second filled primary */
+/* Hallmark · reworded "Ajouter une zone" to "Ajouter" · 67 named the tracked-caps label; the types now sit in its menu */
+/* Hallmark · reworded "Zone sélectionnée" to "Nom de la zone" · 67 named the tracked-caps label; the inspector keeps the name as its aria-label */
+/* Hallmark · reworded "Lutin de Noël" to "Lutin" · 67 named the tracked-caps label; it is now a tab */
+/* Hallmark · reworded "Sauvegarde" to "Fichier" · 67 named the tracked-caps label; export, import and reset sit in the Fichier menu */
+/* Hallmark · reworded "Affichage" to "Lancer le spectacle" · 67 named the tracked-caps label; the console opens on its one primary action */
+/* Hallmark · finish-review: subagent · 7 findings · 7 resolved · gap: the zone rows now carry a small map of where each zone sits on the wall */
+/* Hallmark · dismissed kept · the help paragraph moved whole into the Raccourcis tab as a key list, hidden until the tab opens */
+
+:root {
+  color-scheme: dark;
+  --space-3xs: 2px; --space-2xs: 4px; --space-xs: 8px; --space-sm: 12px; --space-md: 16px; --space-lg: 24px; --space-xl: 40px; --space-2xl: 64px; --space-3xl: 96px; --space-4xl: 144px;
+  --text-xs: 0.75rem; --text-sm: 0.875rem; --text-md: 1rem; --text-lg: 1.125rem;
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1); --ease-in: cubic-bezier(0.7, 0, 0.84, 0); --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+  --dur-micro: 120ms; --dur-short: 220ms; --dur-long: 420ms;
+  --z-base: 1; --z-raised: 10; --z-dropdown: 100; --z-sticky: 200; --z-sticky-nav: 300; --z-modal: 400; --z-toast: 500; --z-tooltip: 600;
+
+  /* la scène est de la lumière projetée : noir pur, sinon le mur s'allume */
+  --color-stage: #000;
+  --color-paper: oklch(17% 0.008 85);
+  --color-paper-2: oklch(21% 0.009 85);
+  --color-paper-3: oklch(26% 0.011 85);
+  --color-rule: oklch(31% 0.012 85);
+  --color-muted: oklch(66% 0.014 85);
+  --color-ink-2: oklch(82% 0.01 85);
+  --color-ink: oklch(95% 0.008 85);
+  --color-accent: oklch(87% 0.155 85);
+  --color-accent-2: oklch(91% 0.13 88);
+  --color-accent-ink: oklch(22% 0.035 85);
+  --color-focus: oklch(89% 0.18 92);
+  --color-error: oklch(72% 0.16 27);
+  --color-handle: oklch(98% 0.004 85);
+  --color-perch: oklch(71% 0.17 25);
+
+  --font-body: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-display: var(--font-body);
+  --radius-card: 6px; --radius-input: 4px;
+  --side-w: 21rem;
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; overflow-x: clip; overflow-y: clip; }
+body { background: var(--color-stage); color: var(--color-ink); font: var(--text-sm)/1.45 var(--font-body); -webkit-font-smoothing: antialiased; caret-color: var(--color-accent); touch-action: none; user-select: none; -webkit-user-select: none; }
+::selection { background: color-mix(in oklab, var(--color-accent) 30%, transparent); color: var(--color-ink); }
+:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
+h1, h2, h3 { margin: 0; font-family: var(--font-display); font-synthesis: none; overflow-wrap: break-word; min-width: 0; text-wrap: balance; }
+p { margin: 0; text-wrap: pretty; }
+button, input, select { font: inherit; color: inherit; }
+[hidden] { display: none !important; }
+svg { display: block; }
+.sprite { position: absolute; width: 0; height: 0; overflow: hidden; }
+
+/* ---------- Scène ---------- */
+#stage { position: fixed; left: 0; top: 0; width: 100%; height: 100%; overflow: clip; }
+.zone { position: absolute; left: 0; top: 0; transform-origin: 0 0; pointer-events: none; }
+#fx { position: absolute; left: 0; top: 0; width: 100%; height: 100%; z-index: 5; pointer-events: none; }
+#gl { position: absolute; left: 0; top: 0; width: 100%; height: 100%; pointer-events: none; }
+#overlay { position: fixed; left: 0; top: 0; width: 100%; height: 100%; pointer-events: none; }
+#overlay svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+/* Contrôle relié à une sortie : la scène prend le format du projecteur, à droite du panneau */
+body.linked { background: var(--color-paper-2); }
+body.linked #stage { background: var(--color-stage); outline: 1px solid var(--color-rule); }
+/* Fenêtre de sortie : la scène seule */
+body.output #panel { display: none; }
+body.output .handle { pointer-events: none; }
+body.draw #stage { cursor: crosshair; }
+body.show #overlay, body.show #panel { display: none; }
+body.show { cursor: none; }
+
+/* Poignées : inchangées à l'œil, centrées par translate */
+.handle { position: absolute; width: 30px; height: 30px; translate: -50% -50%; border-radius: 50%; border: 2px solid var(--color-handle); background: color-mix(in oklab, var(--color-handle) 15%, transparent); pointer-events: auto; cursor: grab; touch-action: none; }
+.handle.sel { background: var(--color-accent); border-color: var(--color-accent); }
+.handle.move { width: 44px; height: 44px; border-style: dashed; display: flex; align-items: center; justify-content: center; font-size: 20px; color: var(--color-handle); background: color-mix(in oklab, var(--color-stage) 55%, transparent); }
+.handle:active { cursor: grabbing; }
+.handle.perch { width: 24px; height: 24px; border-radius: 5px; border-color: var(--color-perch); background: color-mix(in oklab, var(--color-perch) 25%, transparent); }
+.handle.perch.sel { background: var(--color-perch); }
+.handle.pt { width: 18px; height: 18px; border-color: var(--color-accent); background: color-mix(in oklab, var(--color-accent) 18%, transparent); }
+.handle.pt.sel { background: var(--color-accent); }
+.zpoly { fill: none; stroke: color-mix(in oklab, var(--color-handle) 50%, transparent); stroke-width: 1; stroke-dasharray: 6 5; }
+.zpoly.is-sel { fill: color-mix(in oklab, var(--color-accent) 6%, transparent); stroke: var(--color-accent); stroke-width: 2; stroke-dasharray: none; }
+.zmesh { fill: none; stroke: color-mix(in oklab, var(--color-accent) 45%, transparent); stroke-width: 1; }
+.zlabel { fill: var(--color-ink-2); font: 13px var(--font-body); text-anchor: middle; }
+.zlabel.is-sel { fill: var(--color-accent); }
+.pline { stroke: color-mix(in oklab, var(--color-perch) 75%, transparent); stroke-width: 4; stroke-linecap: round; stroke-dasharray: 10 7; }
+.pline.is-sel { stroke: var(--color-perch); stroke-dasharray: none; }
+
+/* ---------- Panneau ---------- */
+#panel { position: fixed; inset: 0 auto 0 0; z-index: var(--z-sticky); width: var(--side-w); display: flex; flex-direction: column; background: var(--color-paper); color: var(--color-ink); border-right: 1px solid var(--color-rule); }
+#panel.min { bottom: auto; border-bottom: 1px solid var(--color-rule); border-bottom-right-radius: var(--radius-card); }
+#panel.min .p-body { display: none; }
+.p-head { display: flex; align-items: center; gap: var(--space-xs); padding: var(--space-sm) var(--space-sm) var(--space-sm) var(--space-md); border-bottom: 1px solid var(--color-rule); }
+#panel.min .p-head { border-bottom: 0; }
+.wordmark { margin-right: auto; font-size: var(--text-md); font-weight: 700; letter-spacing: -0.01em; line-height: 1.2; }
+.p-body { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.console { display: grid; gap: var(--space-xs); padding: var(--space-md); border-bottom: 1px solid var(--color-rule); }
+.trio { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-2xs); }
+.trio .btn { padding: 0 var(--space-xs); }
+.duo { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2xs); }
+.duo:has(> [hidden]) > :not([hidden]) { grid-column: 1 / -1; }
+.stack { display: grid; gap: var(--space-2xs); margin-top: var(--space-xs); }
+.status { min-height: 1lh; color: var(--color-muted); font-size: var(--text-xs); line-height: 1.4; }
+
+/* Boutons : huit états */
+.btn { position: relative; display: inline-flex; align-items: center; justify-content: center; gap: var(--space-xs); min-height: 36px; padding: 0 var(--space-sm); border: 1px solid var(--color-rule); border-radius: var(--radius-input); background: var(--color-paper-2); color: var(--color-ink); font: 500 var(--text-sm)/1 var(--font-body); white-space: nowrap; cursor: pointer; transition: background-color var(--dur-micro) var(--ease-out), border-color var(--dur-micro) var(--ease-out), transform var(--dur-micro) var(--ease-out); }
+.btn::before { content: ""; position: absolute; inset: -4px; }
+.btn:hover { background: var(--color-paper-3); }
+.btn:active { transform: translateY(1px); }
+.btn:disabled { opacity: 0.55; cursor: not-allowed; transform: none; }
+.btn[aria-busy="true"] { cursor: progress; }
+.btn.on, .btn[aria-pressed="true"] { border-color: var(--color-accent); background: color-mix(in oklab, var(--color-accent) 16%, var(--color-paper-2)); }
+.btn--primary { min-height: 40px; border-color: var(--color-accent); background: var(--color-accent); color: var(--color-accent-ink); font-weight: 650; }
+.btn--primary:hover, .btn--primary.on { background: var(--color-accent-2); border-color: var(--color-accent-2); }
+.btn--danger { color: var(--color-error); }
+.btn--wide { width: 100%; }
+.btn--s { min-height: 32px; }
+.btn svg, .icon-btn svg { width: 16px; height: 16px; flex-shrink: 0; }
+.icon-btn { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; padding: 0; border: 1px solid transparent; border-radius: var(--radius-input); background: transparent; color: var(--color-ink-2); cursor: pointer; transition: background-color var(--dur-micro) var(--ease-out), transform var(--dur-micro) var(--ease-out); }
+.icon-btn::before { content: ""; position: absolute; inset: -6px; }
+.icon-btn:hover { background: var(--color-paper-3); color: var(--color-ink); }
+.icon-btn:active { transform: translateY(1px); }
+.icon-btn:disabled { opacity: 0.55; cursor: not-allowed; transform: none; }
+
+/* Onglets */
+.tabs { display: flex; gap: var(--space-2xs); padding: 0 var(--space-sm); border-bottom: 1px solid var(--color-rule); }
+.tabs [role="tab"] { min-height: 40px; margin-bottom: -1px; padding: 0 var(--space-sm); border: 0; border-bottom: 2px solid transparent; background: none; color: var(--color-muted); font-weight: 500; white-space: nowrap; cursor: pointer; transition: color var(--dur-micro) var(--ease-out); }
+.tabs [role="tab"]:hover { color: var(--color-ink-2); }
+.tabs [role="tab"][aria-selected="true"] { color: var(--color-ink); border-bottom-color: var(--color-accent); }
+.tabs [role="tab"]:focus-visible { outline-offset: -2px; }
+.tp { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: var(--space-md); scrollbar-color: var(--color-rule) transparent;
+  /* il reste des réglages plus bas : une ombre au pied, couverte quand on arrive en bas */
+  background: linear-gradient(transparent, var(--color-paper) 70%) center bottom / 100% 48px no-repeat local,
+    linear-gradient(transparent, color-mix(in oklab, var(--color-stage) 70%, transparent)) center bottom / 100% 32px no-repeat scroll,
+    var(--color-paper); }
+
+/* Liste des zones */
+.list-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-xs); margin-bottom: var(--space-xs); }
+.list-head h2 { font-size: var(--text-sm); font-weight: 650; line-height: 1.2; }
+.count { margin-left: var(--space-2xs); color: var(--color-muted); font-weight: 400; font-variant-numeric: tabular-nums; }
+.zlist { margin: 0; padding: 0; list-style: none; max-height: 16rem; overflow-y: auto; border-top: 1px solid var(--color-rule); scrollbar-color: var(--color-rule) transparent; }
+.zrow { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: var(--space-3xs); padding-right: var(--space-2xs); border-bottom: 1px solid var(--color-rule); transition: background-color var(--dur-micro) var(--ease-out); }
+.zrow:hover { background: var(--color-paper-2); }
+.zrow[aria-current="true"] { background: color-mix(in oklab, var(--color-accent) 11%, var(--color-paper)); }
+.zrow__pick { display: grid; grid-template-columns: 40px minmax(0, 1fr); column-gap: var(--space-sm); row-gap: var(--space-3xs); align-items: center; min-width: 0; min-height: 48px; padding: var(--space-xs); border: 0; background: none; color: var(--color-ink); text-align: left; cursor: pointer; }
+.zrow__pick:focus-visible { outline-offset: -2px; }
+.zrow__map { grid-row: span 2; width: 40px; height: auto; }
+.zrow__map rect { fill: var(--color-stage); stroke: var(--color-rule); }
+.zrow__map polygon { fill: color-mix(in oklab, var(--color-ink-2) 35%, transparent); stroke: var(--color-ink-2); stroke-width: 1; }
+.zrow[aria-current="true"] .zrow__map polygon { fill: color-mix(in oklab, var(--color-accent) 40%, transparent); stroke: var(--color-accent); }
+.zrow__name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
+.zrow[aria-current="true"] .zrow__name { color: var(--color-accent); }
+.zrow__meta { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--color-muted); font-size: var(--text-xs); }
+.note { margin-top: var(--space-xs); color: var(--color-muted); font-size: var(--text-xs); }
+.empty { padding: var(--space-lg) 0; color: var(--color-ink-2); }
+.empty p + p { margin-top: var(--space-2xs); color: var(--color-muted); }
+.empty .btn { margin-top: var(--space-sm); }
+
+/* Inspecteur */
+.insp { margin-top: var(--space-lg); }
+.group { display: grid; gap: var(--space-2xs); min-width: 0; margin: var(--space-md) 0 0; padding: var(--space-sm) 0 0; border: 0; border-top: 1px solid var(--color-rule); }
+.group > legend { float: left; width: 100%; margin-bottom: var(--space-xs); padding: 0; color: var(--color-muted); font-size: var(--text-xs); }
+.field { display: grid; grid-template-columns: 6.25rem minmax(0, 1fr); align-items: center; gap: var(--space-xs); min-height: 36px; margin: 0; }
+.field > span { color: var(--color-ink-2); }
+.field--range { grid-template-columns: 6.25rem minmax(0, 1fr) 3.25rem; }
+.field output { color: var(--color-ink-2); font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
+.field select, .field input[type="text"] { width: 100%; min-width: 0; min-height: 36px; padding: 0 var(--space-xs); border: 1px solid var(--color-muted); border-radius: var(--radius-input); background: var(--color-paper-2); color: var(--color-ink); outline: 2px solid transparent; outline-offset: -3px; transition: background-color var(--dur-micro) var(--ease-out); }
+.field select:hover, .field input[type="text"]:hover { background: var(--color-paper-3); }
+.field select:focus-visible, .field input[type="text"]:focus-visible { outline-color: var(--color-focus); outline-offset: -3px; }
+.field select:disabled { opacity: 0.55; cursor: not-allowed; }
+.field input[type="range"] { width: 100%; min-width: 0; height: 36px; margin: 0; background: transparent; accent-color: var(--color-accent); cursor: pointer; }
+.field input[type="range"]:disabled { opacity: 0.55; cursor: not-allowed; }
+.field--name { grid-template-columns: 1fr; gap: var(--space-2xs); }
+.field--name input[type="text"] { font-size: var(--text-md); font-weight: 600; }
+.field--name input::placeholder { color: var(--color-muted); font-weight: 400; opacity: 1; }
+.row { display: flex; flex-wrap: wrap; gap: var(--space-2xs); margin-top: var(--space-xs); }
+.row--split { justify-content: space-between; margin-top: var(--space-lg); padding-top: var(--space-sm); border-top: 1px solid var(--color-rule); }
+.media { display: grid; gap: var(--space-2xs); padding: var(--space-xs) 0; }
+.media .note { margin-top: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* Lutin et raccourcis */
+.tp h3 { margin: var(--space-lg) 0 var(--space-2xs); font-size: var(--text-sm); font-weight: 650; }
+.keys { display: grid; grid-template-columns: 8.5rem minmax(0, 1fr); gap: var(--space-xs) var(--space-md); margin: var(--space-xs) 0 0; }
+.keys dt { color: var(--color-ink); white-space: nowrap; }
+.keys dd { margin: 0; color: var(--color-ink-2); }
+kbd { display: inline-block; min-width: 1.6em; padding: 0 var(--space-2xs); border: 1px solid var(--color-rule); border-radius: var(--radius-input); background: var(--color-paper-2); font: 500 var(--text-xs)/1.6 var(--font-body); text-align: center; }
+
+/* Menus (Popover API) */
+.menu { position: fixed; inset: auto; margin: 0; min-width: 14rem; max-height: min(70dvh, 28rem); overflow-y: auto; padding: var(--space-2xs); border: 1px solid var(--color-rule); border-radius: var(--radius-card); background: var(--color-paper-2); color: var(--color-ink); }
+.menu__item { display: flex; align-items: center; width: 100%; min-height: 36px; padding: 0 var(--space-sm); border: 0; border-radius: var(--radius-input); background: none; color: inherit; text-align: left; white-space: nowrap; cursor: pointer; transition: background-color var(--dur-micro) var(--ease-out); }
+.menu__item:hover { background: var(--color-paper-3); }
+.menu__item:focus-visible { outline-offset: -2px; }
+.menu__item--danger { color: var(--color-error); }
+.menu__sep { margin: var(--space-2xs) 0; border: 0; border-top: 1px solid var(--color-rule); }
+
+#toast { position: fixed; bottom: var(--space-lg); left: 50%; z-index: var(--z-toast); max-width: min(32rem, calc(100% - var(--space-xl))); padding: var(--space-xs) var(--space-md); border: 1px solid var(--color-rule); border-radius: var(--radius-card); background: var(--color-paper-3); color: var(--color-ink); font-size: var(--text-sm); opacity: 0; transform: translateX(-50%); transition: opacity var(--dur-short) var(--ease-out); pointer-events: none; }
+
+.ctext { display: none; }
+@media (max-width: 40rem) { :root { --side-w: 100%; } #panel { border-right: 0; } #collapse { width: auto; gap: var(--space-2xs); padding: 0 var(--space-xs); } .ctext { display: inline; } }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; } }
 </style>
 </head>
 <body>
-<div id="stage"><canvas id="gl"></canvas><canvas id="fx"></canvas></div>
-<div id="overlay"><svg id="svg"></svg></div>
+<svg class="sprite" aria-hidden="true" focusable="false">
+  <symbol id="i-up" viewBox="0 0 16 16"><path d="M4 10l4-4 4 4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-down" viewBox="0 0 16 16"><path d="M4 6l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 16 16"><path d="M8 3v10M3 8h10" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></symbol>
+  <symbol id="i-side" viewBox="0 0 16 16"><rect x="2" y="3" width="12" height="10" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M6.5 3v10" fill="none" stroke="currentColor" stroke-width="1.4"/></symbol>
+</svg>
+<div id="stage" aria-hidden="true"><canvas id="gl" aria-hidden="true"></canvas><canvas id="fx" aria-hidden="true"></canvas></div>
+<div id="overlay"><svg id="svg" aria-hidden="true"></svg></div>
 
-<div id="panel">
-  <h1>Mapping vivant</h1>
-  <button id="collapse" title="Réduire">–</button>
-  <h2>Ajouter une zone</h2>
-  <div class="row">
-    <button data-add="birds">🐦 Oiseaux</button>
-    <button data-add="fish">🐟 Poissons</button>
-    <button data-add="flowers">🌸 Fleurs</button>
-    <button data-add="butterflies">🦋 Papillons</button>
-    <button data-add="jelly">🌊 Méduses</button>
-    <button data-add="fireflies">✨ Lucioles</button>
-    <button data-add="petals">🍃 Pétales</button>
-    <button data-add="tree">🎄 Sapin</button>
-    <button data-add="solar">🪐 Système solaire</button>
-    <button data-add="media">🎞️ Média</button>
-  </div>
-
-  <div id="zoneCtl">
-    <h2>Zone sélectionnée</h2>
-    <label><span>Animation</span>
-      <select id="cType"><option value="birds">Oiseaux</option><option value="fish">Poissons</option><option value="flowers">Fleurs</option><option value="butterflies">Papillons</option><option value="jelly">Méduses</option><option value="fireflies">Lucioles</option><option value="petals">Pluie de pétales</option><option value="tree">Sapin illuminé</option><option value="solar">Système solaire</option><option value="media">Média (vidéo, image, caméra)</option></select></label>
-    <div id="mediaCtl">
-      <div class="row"><button id="bPick">🎞️ Choisir un fichier…</button><button id="bCam">📷 Caméra</button></div>
-      <div class="hint" id="mName" style="margin-top:4px"></div>
-      <label><span>Remplissage</span><select id="cMfit"><option value="cover">Couvrir la zone</option><option value="contain">Tout montrer</option><option value="stretch">Étirer</option></select></label>
-      <div class="row"><button id="bSound" title="Le son sort de la fenêtre projecteur si elle est ouverte, sinon de celle-ci">🔇 Son coupé</button></div>
-    </div>
-    <input type="file" id="fMedia" accept="video/*,image/*" hidden>
-    <label><span>Couleurs</span>
-      <select id="cPal"><option value="nature">Naturel</option><option value="neon">Néon</option><option value="mono">Blanc pur</option></select></label>
-    <label><span>Quantité</span><input id="cDens" type="range" min="0.2" max="2.5" step="0.05"></label>
-    <label><span>Vitesse</span><input id="cSpeed" type="range" min="0.2" max="2.5" step="0.05"></label>
-    <label><span>Taille</span><input id="cSize" type="range" min="0.4" max="2" step="0.05"></label>
-    <label><span>Bords doux</span><input id="cFeather" type="range" min="0" max="0.35" step="0.01"></label>
-    <label><span>Grille</span>
-      <select id="cWarp"><option value="2">4 coins</option><option value="3">3 × 3 points</option><option value="4">4 × 4 points</option><option value="5">5 × 5 points</option><option value="6">6 × 6 points</option></select></label>
-    <label><span>Image</span>
-      <select id="cFit" title="Déformée : l'image épouse la forme (objet courbe, projecteur de biais). Découpée : l'image garde ses proportions, la forme la découpe."><option value="warp">Déformée (épouse la forme)</option><option value="cut">Découpée (sans déformation)</option></select></label>
-    <div class="row">
-      <button id="bFlat" title="Remet les points de la grille à plat, sans toucher aux coins">Aplanir</button>
-      <button id="bDup">Dupliquer</button>
-      <button id="bRot" title="Fait tourner le contenu d'un quart de tour">Pivoter ↻</button>
-      <button id="bDel" class="danger">Supprimer</button>
-    </div>
-  </div>
-
-  <h2>Lutin de Noël</h2>
-  <div class="row"><button id="bElf">🧝 Activer le lutin</button></div>
-  <label><span>Se pose sur</span><select id="eEdge"><option value="perches">Ses perchoirs</option><option value="top">Bord haut des zones</option><option value="bottom">Bord bas des zones</option><option value="mixed">Perchoirs + bords hauts</option></select></label>
-  <div class="row">
-    <button id="bDraw">✏️ Tracer un perchoir</button>
-    <button id="bDelPerch" class="danger">Supprimer le perchoir</button>
-  </div>
-  <div class="hint" style="margin-top:6px">Active le tracé puis glisse sur l'écran : chaque trait devient un endroit où le lutin peut se poser. Les carrés rouges permettent de l'ajuster.</div>
-  <label><span>Taille</span><input id="eSize" type="range" min="0.4" max="2.5" step="0.05"></label>
-  <label><span>Énergie</span><input id="eEnergy" type="range" min="0.3" max="2.5" step="0.05"></label>
-
-  <h2>Sauvegarde</h2>
-  <div class="row">
-    <button id="bExport" title="Télécharge le calage (zones, grilles, perchoirs, lutin) dans un fichier .json">💾 Exporter le calage</button>
-    <button id="bImport" title="Recharge un calage exporté (remplace le calage actuel)">📂 Importer</button>
+<aside id="panel" aria-label="Régie">
+  <header class="p-head">
+    <h1 class="wordmark">Mapping vivant</h1>
+    <button id="bFile" class="btn btn--s" type="button" popovertarget="fileMenu">Fichier</button>
+    <button id="collapse" class="icon-btn" type="button" aria-expanded="true" aria-controls="pBody" aria-label="Replier le panneau" title="Replier le panneau"><svg aria-hidden="true"><use href="#i-side"/></svg><span class="ctext" aria-hidden="true">Voir la scène</span></button>
+  </header>
+  <div id="fileMenu" class="menu" popover>
+    <button id="bExport" class="menu__item" type="button" title="Télécharge le calage (zones, grilles, perchoirs, lutin) dans un fichier .json">Exporter le calage</button>
+    <button id="bImport" class="menu__item" type="button" title="Recharge un calage exporté (remplace le calage actuel)">Importer un calage…</button>
+    <hr class="menu__sep">
+    <button id="bReset" class="menu__item menu__item--danger" type="button">Réinitialiser</button>
   </div>
   <input type="file" id="fImport" accept=".json,application/json" hidden>
 
-  <h2>Affichage</h2>
-  <div class="row">
-    <button id="bOut">🖥️ Ouvrir la sortie projecteur</button>
-    <button id="bPrev" class="on" style="display:none" title="Coupe les animations dans cette fenêtre pour soulager l'ordinateur">Aperçu animé</button>
-  </div>
-  <div class="hint" id="outStatus" style="margin-top:6px"></div>
-  <div class="row" style="margin-top:6px">
-    <button id="bGrid">Mire de calage</button>
-    <button id="bFull">Plein écran</button>
-    <button id="bShow">▶ Lancer le spectacle</button>
-  </div>
-  <div class="row" style="margin-top:6px">
-    <button id="bPause">Pause</button>
-    <button id="bReset" class="danger">Réinitialiser</button>
-  </div>
+  <div id="pBody" class="p-body">
+    <section class="console" aria-label="Spectacle et sortie">
+      <button id="bShow" class="btn btn--primary btn--wide" type="button">Lancer le spectacle</button>
+      <div class="trio">
+        <button id="bPause" class="btn" type="button" aria-pressed="false">Pause</button>
+        <button id="bGrid" class="btn" type="button" aria-pressed="false">Mire</button>
+        <button id="bFull" class="btn" type="button">Plein écran</button>
+      </div>
+      <div class="duo">
+        <button id="bOut" class="btn" type="button">Ouvrir la sortie</button>
+        <button id="bPrev" class="btn" type="button" aria-pressed="true" hidden title="Coupe les animations dans cette fenêtre pour soulager l’ordinateur">Aperçu animé</button>
+      </div>
+      <p id="outStatus" class="status" role="status"></p>
+    </section>
 
-  <div class="hint">
-    Glisse les <b>ronds</b> sur les coins de chaque surface, le <b>✥</b> déplace la zone entière.<br>
-    Choisis une <b>grille</b> pour ajouter des points jaunes : ils changent la forme de la zone.
-    En image <b>déformée</b> l'animation épouse la forme ; en image <b>découpée</b> elle garde ses proportions.<br>
-    <b>🎞️ Média</b> : projette ta vidéo, ton image ou la caméra ; « Vitesse » règle la lecture, « Taille » zoome.<br>
-    <kbd>Flèches</kbd> déplacent le coin sélectionné au pixel près, ou toute la zone si aucun coin n'est choisi (<kbd>Maj</kbd> = ×10).<br>
-    <kbd>Tab</kbd> passe au coin suivant.<br>
-    <kbd>E</kbd> ou <b>double-clic</b> sur le fond : afficher / masquer l'interface.<br>
-    <kbd>F</kbd> plein écran · <kbd>G</kbd> mire · <kbd>L</kbd> lutin · <kbd>Espace</kbd> pause.<br>
-    Les réglages sont mémorisés dans ce navigateur.
+    <div class="tabs" role="tablist" aria-label="Réglages">
+      <button id="tab-zones" type="button" role="tab" aria-selected="true" aria-controls="tp-zones">Zones</button>
+      <button id="tab-lutin" type="button" role="tab" aria-selected="false" aria-controls="tp-lutin" tabindex="-1">Lutin</button>
+      <button id="tab-keys" type="button" role="tab" aria-selected="false" aria-controls="tp-keys" tabindex="-1">Raccourcis</button>
+    </div>
+
+    <div id="tp-zones" class="tp" role="tabpanel" aria-labelledby="tab-zones">
+      <div class="list-head">
+        <h2 id="zonesTitle">Zones<span id="zoneCount" class="count"></span></h2>
+        <button id="bAdd" class="btn btn--s" type="button" popovertarget="addMenu"><svg aria-hidden="true"><use href="#i-plus"/></svg>Ajouter</button>
+      </div>
+      <div id="addMenu" class="menu" popover>
+        <button class="menu__item" type="button" data-add="birds">Oiseaux</button>
+        <button class="menu__item" type="button" data-add="fish">Poissons</button>
+        <button class="menu__item" type="button" data-add="flowers">Fleurs</button>
+        <button class="menu__item" type="button" data-add="butterflies">Papillons</button>
+        <button class="menu__item" type="button" data-add="jelly">Méduses</button>
+        <button class="menu__item" type="button" data-add="fireflies">Lucioles</button>
+        <button class="menu__item" type="button" data-add="petals">Pluie de pétales</button>
+        <button class="menu__item" type="button" data-add="tree">Sapin illuminé</button>
+        <button class="menu__item" type="button" data-add="solar">Système solaire</button>
+        <hr class="menu__sep">
+        <button class="menu__item" type="button" data-add="media">Média : vidéo, image ou caméra</button>
+      </div>
+      <ol id="zoneList" class="zlist" aria-labelledby="zonesTitle"></ol>
+      <div id="zoneEmpty" class="empty" hidden>
+        <p>Aucune zone sur la scène.</p>
+        <p>Une zone est une surface du mur : ajoute-en une, puis cale ses coins.</p>
+      </div>
+      <p id="zoneOrder" class="note">Le premier plan est en haut de la liste.</p>
+
+      <section id="zoneCtl" class="insp" aria-label="Zone sélectionnée">
+        <label class="field field--name"><span>Nom de la zone</span><input id="zName" type="text" autocomplete="off" spellcheck="false" maxlength="40"></label>
+
+        <fieldset class="group">
+          <legend>Contenu</legend>
+          <label class="field"><span>Animation</span>
+            <select id="cType"><option value="birds">Oiseaux</option><option value="fish">Poissons</option><option value="flowers">Fleurs</option><option value="butterflies">Papillons</option><option value="jelly">Méduses</option><option value="fireflies">Lucioles</option><option value="petals">Pluie de pétales</option><option value="tree">Sapin illuminé</option><option value="solar">Système solaire</option><option value="media">Média</option></select></label>
+          <div id="mediaCtl" class="media">
+            <div class="duo"><button id="bPick" class="btn" type="button">Choisir un fichier…</button><button id="bCam" class="btn" type="button" aria-pressed="false">Caméra</button></div>
+            <p id="mName" class="note"></p>
+            <label class="field"><span>Remplissage</span><select id="cMfit"><option value="cover">Couvrir la zone</option><option value="contain">Tout montrer</option><option value="stretch">Étirer</option></select></label>
+            <button id="bSound" class="btn" type="button" aria-pressed="false" title="Le son sort de la fenêtre projecteur si elle est ouverte, sinon de celle-ci">Son coupé</button>
+          </div>
+          <input type="file" id="fMedia" accept="video/*,image/*" hidden>
+          <label class="field"><span>Couleurs</span>
+            <select id="cPal"><option value="nature">Naturel</option><option value="neon">Néon</option><option value="mono">Blanc pur</option></select></label>
+          <label class="field field--range"><span>Quantité</span><input id="cDens" type="range" min="0.2" max="2.5" step="0.05"><output data-out="cDens" data-fmt="x"></output></label>
+          <label class="field field--range"><span>Vitesse</span><input id="cSpeed" type="range" min="0.2" max="2.5" step="0.05"><output data-out="cSpeed" data-fmt="x"></output></label>
+          <label class="field field--range"><span>Taille</span><input id="cSize" type="range" min="0.4" max="2" step="0.05"><output data-out="cSize" data-fmt="x"></output></label>
+        </fieldset>
+
+        <fieldset class="group">
+          <legend>Forme</legend>
+          <label class="field"><span>Grille</span>
+            <select id="cWarp"><option value="2">4 coins</option><option value="3">3 × 3 points</option><option value="4">4 × 4 points</option><option value="5">5 × 5 points</option><option value="6">6 × 6 points</option></select></label>
+          <label class="field"><span>Image</span>
+            <select id="cFit" title="Déformée : l’image épouse la forme (objet courbe, projecteur de biais). Découpée : l’image garde ses proportions, la forme la découpe."><option value="warp">Déformée</option><option value="cut">Découpée</option></select></label>
+          <label class="field field--range"><span>Bords doux</span><input id="cFeather" type="range" min="0" max="0.35" step="0.01"><output data-out="cFeather" data-fmt="pct"></output></label>
+          <div class="duo">
+            <button id="bFlat" class="btn" type="button" title="Remet les points de la grille à plat, sans toucher aux coins">Aplanir la grille</button>
+            <button id="bRot" class="btn" type="button" title="Fait tourner le contenu d’un quart de tour">Pivoter d’un quart</button>
+          </div>
+        </fieldset>
+
+        <div class="row row--split">
+          <button id="bDup" class="btn" type="button">Dupliquer</button>
+          <button id="bDel" class="btn btn--danger" type="button">Supprimer la zone</button>
+        </div>
+      </section>
+    </div>
+
+    <div id="tp-lutin" class="tp" role="tabpanel" aria-labelledby="tab-lutin" hidden>
+      <button id="bElf" class="btn btn--wide" type="button" aria-pressed="false">Activer le lutin</button>
+      <fieldset class="group">
+        <legend>Comportement</legend>
+        <label class="field"><span>Se pose sur</span><select id="eEdge"><option value="perches">Ses perchoirs</option><option value="top">Bord haut des zones</option><option value="bottom">Bord bas des zones</option><option value="mixed">Perchoirs et bords hauts</option></select></label>
+        <label class="field field--range"><span>Taille</span><input id="eSize" type="range" min="0.4" max="2.5" step="0.05"><output data-out="eSize" data-fmt="x"></output></label>
+        <label class="field field--range"><span>Énergie</span><input id="eEnergy" type="range" min="0.3" max="2.5" step="0.05"><output data-out="eEnergy" data-fmt="x"></output></label>
+      </fieldset>
+      <fieldset class="group">
+        <legend>Perchoirs</legend>
+        <p class="note">Trace un trait sur la scène : le lutin pourra s’y poser. Les carrés rouges ajustent ses extrémités.</p>
+        <div class="stack">
+          <button id="bDraw" class="btn" type="button" aria-pressed="false">Tracer un perchoir</button>
+          <button id="bDelPerch" class="btn btn--danger" type="button">Supprimer le perchoir</button>
+        </div>
+      </fieldset>
+    </div>
+
+    <div id="tp-keys" class="tp" role="tabpanel" aria-labelledby="tab-keys" hidden>
+      <dl class="keys">
+        <dt><kbd>E</kbd> ou double-clic</dt><dd>Lancer ou arrêter le spectacle</dd>
+        <dt><kbd>Espace</kbd></dt><dd>Pause</dd>
+        <dt><kbd>G</kbd></dt><dd>Mire de calage</dd>
+        <dt><kbd>F</kbd></dt><dd>Plein écran</dd>
+        <dt><kbd>L</kbd></dt><dd>Lutin</dd>
+        <dt><kbd>Flèches</kbd></dt><dd>Déplace d’un pixel le coin ou le point choisi, sinon toute la zone</dd>
+        <dt><kbd>Maj</kbd> et flèches</dt><dd>Par pas de dix pixels</dd>
+        <dt><kbd>Tab</kbd> sur la scène</dt><dd>Coin suivant</dd>
+      </dl>
+      <h3>Sur la scène</h3>
+      <dl class="keys">
+        <dt>Ronds blancs</dt><dd>Les quatre coins d’une zone</dd>
+        <dt>Rond pointillé</dt><dd>Déplace toute la zone</dd>
+        <dt>Points jaunes</dt><dd>La grille de déformation</dd>
+        <dt>Carrés rouges</dt><dd>Les extrémités d’un perchoir</dd>
+      </dl>
+      <p class="note">Les réglages restent dans ce navigateur. Pour les garder ailleurs, utilise Fichier, puis Exporter le calage.</p>
+    </div>
   </div>
-</div>
-<div id="toast"></div>
+</aside>
+<div id="toast" role="status" aria-live="polite"></div>
 
 <script>
 (() => {
@@ -1196,7 +1417,7 @@ class Media {
   }
   placeholder(g, w, h) {
     if (document.body.classList.contains("show")) return;   // rien de projeté pendant le spectacle
-    const msg = { empty: "🎞️ Choisis une vidéo ou une image", loading: "Chargement du média…", nocam: "📷 Caméra indisponible ou refusée",
+    const msg = { empty: "Choisis une vidéo ou une image", loading: "Chargement du média…", nocam: "Caméra indisponible ou refusée",
       bad: "Format non lu par ce navigateur", missing: `Média introuvable ici : ${this.z.mname || "?"}` }[this.state] || "";
     g.fillStyle = "rgba(255,255,255,.05)"; g.fillRect(0, 0, w, h);
     g.strokeStyle = "rgba(255,255,255,.3)"; g.lineWidth = 2; g.setLineDash([10, 8]); g.strokeRect(4, 4, w - 8, h - 8); g.setLineDash([]);
@@ -1229,8 +1450,15 @@ let VW = window.innerWidth, VH = window.innerHeight, VX = 0, VY = 0, outAspect =
 function fitStage() {
   let w = window.innerWidth, h = window.innerHeight, x = 0, y = 0;
   if (outAspect) {
+    // relié à une sortie : l'aperçu se cale à droite du panneau (sauf panneau replié ou écran étroit)
+    let ox = 0, oy = 0;
+    const p = document.getElementById("panel");
+    if (ROLE === "control" && p && !p.classList.contains("min") && w > 640) {
+      ox = Math.round(p.getBoundingClientRect().right) + 16; oy = 16; w -= ox + 16; h -= 32;
+    }
     if (w / h > outAspect) { const nw = h * outAspect; x = (w - nw) / 2; w = nw; }
     else { const nh = w / outAspect; y = (h - nh) / 2; h = nh; }
+    x += ox; y += oy;
   }
   VW = Math.round(w); VH = Math.round(h); VX = Math.round(x); VY = Math.round(y);
   for (const el of [stage, overlay]) Object.assign(el.style, { left: VX + "px", top: VY + "px", width: VW + "px", height: VH + "px" });
@@ -1238,7 +1466,7 @@ function fitStage() {
 fitStage();
 const KEY = "mapping-vivant-v1";
 // Propriétés d'une zone qui sont sauvegardées, exportées, dupliquées et envoyées à la sortie
-const ZKEYS = ["type", "pal", "dens", "speed", "size", "feather", "fit", "q", "warp", "media", "mname", "mfit", "sound"];
+const ZKEYS = ["type", "pal", "dens", "speed", "size", "feather", "fit", "q", "warp", "media", "mname", "mfit", "sound", "name"];
 const zoneData = z => Object.fromEntries(ZKEYS.map(k => [k, z[k]]));
 const isPt = p => Array.isArray(p) && p.length === 2 && p.every(Number.isFinite);
 const validWarp = w => !!w && Number.isInteger(w.nx) && Number.isInteger(w.ny) && w.nx >= 2 && w.nx <= 6 && w.ny >= 2 && w.ny <= 6 &&
@@ -1364,7 +1592,7 @@ function compose() {
 /* ---------------- Zones ---------------- */
 const SVGNS = "http://www.w3.org/2000/svg";
 function makeZone(o) {
-  const z = Object.assign({ id: uid++, type: "birds", pal: "nature", dens: 1, speed: 1, size: 1, feather: .08, fit: "warp",
+  const z = Object.assign({ id: uid++, type: "birds", pal: "nature", dens: 1, speed: 1, size: 1, feather: .08, fit: "warp", name: "",
     media: null, mname: "", mfit: "cover", sound: false,
     q: [[.3, .3], [.7, .3], [.7, .7], [.3, .7]] }, o);
   z.q = z.q.map(p => p.slice());
@@ -1373,7 +1601,7 @@ function makeZone(o) {
   if (z.fit !== "cut") z.fit = "warp";
   if (!["cover", "contain", "stretch"].includes(z.mfit)) z.mfit = "cover";
   if (typeof z.media !== "string") z.media = null;
-  z.mname = String(z.mname || ""); z.sound = !!z.sound;
+  z.mname = String(z.mname || ""); z.sound = !!z.sound; z.name = String(z.name || "").slice(0, 40);
   z.cv = document.createElement("canvas"); z.cv.className = "zone";
   if (!GL) stage.appendChild(z.cv);
   z.g = z.cv.getContext("2d");
@@ -1388,7 +1616,7 @@ function makeZone(o) {
   buildPtHandles(z);
   z.poly = document.createElementNS(SVGNS, "polygon");
   z.mesh = document.createElementNS(SVGNS, "path");
-  z.mesh.setAttribute("fill", "none"); z.mesh.setAttribute("stroke", "rgba(255,207,74,.45)"); z.mesh.setAttribute("stroke-width", "1");
+  z.mesh.setAttribute("class", "zmesh");
   z.label = document.createElementNS(SVGNS, "text");
   svg.appendChild(z.poly); svg.appendChild(z.mesh); svg.appendChild(z.label);
   zones.push(z); layout(z);
@@ -1434,10 +1662,7 @@ function layout(z) {
   for (let k = 0; k < N; k++) border.push(warpPx(z, 1 - k / N, 1));
   for (let k = 0; k < N; k++) border.push(warpPx(z, 0, 1 - k / N));
   z.poly.setAttribute("points", border.map(fmt).join(" "));
-  z.poly.setAttribute("fill", S ? "rgba(255,207,74,.06)" : "none");
-  z.poly.setAttribute("stroke", S ? "#ffcf4a" : "rgba(255,255,255,.5)");
-  z.poly.setAttribute("stroke-width", S ? 2 : 1);
-  z.poly.setAttribute("stroke-dasharray", S ? "" : "6 5");
+  z.poly.setAttribute("class", S ? "zpoly is-sel" : "zpoly");
   // lignes intérieures de la grille (zone sélectionnée seulement)
   let path = "";
   if (S && (W.nx > 2 || W.ny > 2)) {
@@ -1461,8 +1686,7 @@ function layout(z) {
     p.el.classList.toggle("sel", S && !!selPt && selPt.i === p.i && selPt.j === p.j);
   }
   z.label.setAttribute("x", c[0]); z.label.setAttribute("y", c[1] + 40);
-  z.label.setAttribute("fill", S ? "#ffcf4a" : "#bbb"); z.label.setAttribute("font-size", "13");
-  z.label.setAttribute("text-anchor", "middle"); z.label.textContent = NAMES[z.type];
+  z.label.setAttribute("class", S ? "zlabel is-sel" : "zlabel"); z.label.textContent = zoneLabel(z);
 }
 function layoutAll() { zones.forEach(layout); }
 
@@ -1492,15 +1716,17 @@ addEventListener("pointercancel", endDrag);
 
 /* ---------------- Panneau ---------------- */
 const $ = id => document.getElementById(id);
+const press = (el, on) => { el.classList.toggle("on", !!on); el.setAttribute("aria-pressed", String(!!on)); };
 const ctl = { type: $("cType"), pal: $("cPal"), dens: $("cDens"), speed: $("cSpeed"), size: $("cSize"), feather: $("cFeather"), fit: $("cFit"), mfit: $("cMfit") };
 function select(z) {
   sel = z; selCorner = -1; selPt = null;
-  $("zoneCtl").style.opacity = z ? 1 : .35; $("zoneCtl").style.pointerEvents = z ? "" : "none";
-  if (z) { for (const k in ctl) ctl[k].value = z[k]; $("cWarp").value = z.warp.nx; }
-  mediaUI();
+  $("zoneCtl").hidden = !z;
+  if (z) { for (const k in ctl) ctl[k].value = z[k]; $("cWarp").value = z.warp.nx; $("zName").value = z.name; }
+  mediaUI(); syncOutputs(); renderZoneList();
   layoutAll();
 }
 document.querySelectorAll("[data-add]").forEach(b => b.onclick = () => {
+  $("addMenu").hidePopover?.();
   const n = zones.length, ox = (n % 4) * .05, oy = (n % 3) * .05;
   const z = makeZone({ type: b.dataset.add, q: [[.3 + ox, .25 + oy], [.62 + ox, .25 + oy], [.62 + ox, .62 + oy], [.3 + ox, .62 + oy]] });
   select(z); save();
@@ -1517,9 +1743,9 @@ function mediaUI() {
   ctl.dens.closest("label").style.display = m ? "none" : "";
   if (!m) return;
   $("mName").textContent = sel.media === "camera" ? "Source : caméra" : sel.media ? "Fichier : " + (sel.mname || "?") : "Aucun média choisi";
-  $("bCam").classList.toggle("on", sel.media === "camera");
-  $("bSound").textContent = sel.sound ? "🔊 Son activé" : "🔇 Son coupé";
-  $("bSound").classList.toggle("on", sel.sound);
+  press($("bCam"), sel.media === "camera");
+  $("bSound").textContent = sel.sound ? "Son activé" : "Son coupé";
+  press($("bSound"), sel.sound);
 }
 $("bPick").onclick = pickMedia;
 $("bCam").onclick = () => { if (sel) { sel.media = "camera"; sel.mname = ""; mediaUI(); save(); } };
@@ -1535,7 +1761,7 @@ $("fMedia").onchange = async e => {
   z.media = id; z.mname = f.name;
   if (z === sel) { ctl.type.value = "media"; mediaUI(); }
   layout(z); save();
-  toast(kept ? `Média chargé : ${f.name}` : "Média chargé, mais il ne sera pas mémorisé dans ce navigateur");
+  if (!kept) toast("Média chargé, mais il ne sera pas mémorisé dans ce navigateur");   // succès visible : pas de message
 };
 // Palette et taille : on modifie les éléments existants au lieu de relancer l'animation
 ctl.pal.onchange = () => { if (sel) { sel.pal = ctl.pal.value; sel.anim.recolor?.(); save(); } };
@@ -1565,14 +1791,20 @@ $("cWarp").onchange = () => { if (sel) { const n = +$("cWarp").value; selPt = nu
 ctl.fit.onchange = () => { if (sel) { sel.fit = ctl.fit.value; layout(sel); save(); } };
 if (!GL) ctl.fit.closest("label").style.display = "none";   // sans WebGL, seule l'image déformée existe
 $("bFlat").onclick = () => { if (sel) { sel.warp = flatWarp(sel.warp.nx, sel.warp.ny); layout(sel); save(); } };
-$("bGrid").onclick = () => { grid = !grid; $("bGrid").classList.toggle("on", grid); };
-$("bPause").onclick = () => { paused = !paused; $("bPause").textContent = paused ? "Reprendre" : "Pause"; $("bPause").classList.toggle("on", paused); };
+$("bGrid").onclick = () => { grid = !grid; press($("bGrid"), grid); };
+$("bPause").onclick = () => { paused = !paused; $("bPause").textContent = paused ? "Reprendre" : "Pause"; press($("bPause"), paused); };
 $("bFull").onclick = toggleFull;
 $("bShow").onclick = toggleShow;
-$("collapse").onclick = () => { const p = $("panel"); p.classList.toggle("min"); $("collapse").textContent = p.classList.contains("min") ? "+" : "–"; };
+$("collapse").onclick = () => {
+  const min = $("panel").classList.toggle("min"), label = min ? "Déplier le panneau" : "Replier le panneau";
+  $("collapse").setAttribute("aria-expanded", String(!min));
+  $("collapse").setAttribute("aria-label", label); $("collapse").title = label;
+  $("collapse").querySelector(".ctext").textContent = min ? "Panneau" : "Voir la scène";
+  if (outAspect) relayout();   // l'aperçu reprend la largeur libérée
+};
 let resetArm = 0;
 $("bReset").onclick = () => {
-  if (Date.now() - resetArm > 2500) { resetArm = Date.now(); $("bReset").textContent = "Confirmer ?"; setTimeout(() => $("bReset").textContent = "Réinitialiser", 2500); return; }
+  if (Date.now() - resetArm > 2500) { resetArm = Date.now(); $("bReset").textContent = "Confirmer la réinitialisation"; setTimeout(() => $("bReset").textContent = "Réinitialiser", 2500); return; }
   resetArm = 0;
   [...zones].forEach(removeZone); defaults(); save(); select(zones[0] || null);
   // perchoirs + réglages du lutin
@@ -1583,6 +1815,151 @@ $("bReset").onclick = () => {
   elf.zone = null; sparks.length = 0;
   $("bReset").textContent = "Réinitialiser";
 };
+
+/* ---------------- Liste des zones ----------------
+   Ordre d'empilement : la dernière zone du tableau est dessinée par-dessus, donc affichée en haut. */
+function zoneLabel(z) {
+  if (z.name) return z.name;
+  const same = zones.filter(o => o.type === z.type && !o.name);
+  return same.length > 1 ? `${NAMES[z.type]} ${same.indexOf(z) + 1}` : NAMES[z.type];
+}
+function zoneMeta(z) {
+  const parts = [];
+  if (z.type === "media") parts.push(z.media === "camera" ? "caméra" : z.mname || "aucun fichier");
+  else if (z.name) parts.push(NAMES[z.type].toLowerCase());
+  parts.push(z.warp.nx > 2 ? `grille ${z.warp.nx} × ${z.warp.ny}` : "4 coins");
+  if (z.fit === "cut") parts.push("découpée");
+  const s = parts.join(", ");
+  return s[0].toUpperCase() + s.slice(1);
+}
+function zoneMap(z) {   // où se trouve la zone sur le mur, à l'échelle de la scène
+  const h = Math.round(40 * VH / VW), svg = document.createElementNS(SVGNS, "svg");
+  svg.setAttribute("viewBox", `0 0 40 ${h}`); svg.setAttribute("class", "zrow__map"); svg.setAttribute("aria-hidden", "true");
+  const frame = document.createElementNS(SVGNS, "rect");
+  frame.setAttribute("x", "0.5"); frame.setAttribute("y", "0.5"); frame.setAttribute("width", "39"); frame.setAttribute("height", String(h - 1));
+  const quad = document.createElementNS(SVGNS, "polygon");
+  quad.setAttribute("points", z.q.map(([x, y]) => `${(clamp(x, 0, 1) * 40).toFixed(1)},${(clamp(y, 0, 1) * h).toFixed(1)}`).join(" "));
+  svg.append(frame, quad);
+  return svg;
+}
+function iconBtn(icon, label, disabled, fn) {
+  const b = document.createElement("button");
+  b.type = "button"; b.className = "icon-btn"; b.disabled = disabled;
+  b.setAttribute("aria-label", label); b.title = label;
+  b.innerHTML = `<svg aria-hidden="true"><use href="#${icon}"/></svg>`;
+  b.onclick = fn;
+  return b;
+}
+function renderZoneList() {
+  const ol = $("zoneList");
+  if (!ol || ROLE === "output") return;
+  ol.replaceChildren(...zones.slice().reverse().map(z => {
+    const i = zones.indexOf(z), label = zoneLabel(z);
+    const li = document.createElement("li");
+    li.className = "zrow"; li.dataset.id = z.id;
+    if (z === sel) li.setAttribute("aria-current", "true");
+    const pick = document.createElement("button");
+    pick.type = "button"; pick.className = "zrow__pick";
+    const name = document.createElement("span"); name.className = "zrow__name"; name.textContent = label;
+    const meta = document.createElement("span"); meta.className = "zrow__meta"; meta.textContent = zoneMeta(z);
+    pick.append(zoneMap(z), name, meta);
+    pick.onclick = () => { select(z); $("zoneList").querySelector(`[data-id="${z.id}"] .zrow__pick`)?.focus(); };
+    li.append(pick,
+      iconBtn("i-up", `Passer ${label} devant`, i === zones.length - 1, () => moveZone(z, 1)),
+      iconBtn("i-down", `Passer ${label} derrière`, i === 0, () => moveZone(z, -1)));
+    return li;
+  }));
+  $("zoneCount").textContent = zones.length ? String(zones.length) : "";
+  $("zoneEmpty").hidden = zones.length > 0;
+  $("zoneOrder").hidden = zones.length === 0;
+  $("zoneOrder").textContent = sel ? "Le premier plan est en haut de la liste." : "Choisis une zone dans la liste ou sur la scène pour la régler.";
+  if (sel) $("zName").placeholder = NAMES[sel.type];
+  ol.querySelector('[aria-current="true"]')?.scrollIntoView({ block: "nearest" });
+}
+function moveZone(z, d) {
+  const i = zones.indexOf(z), j = i + d;
+  if (j < 0 || j >= zones.length) return;
+  zones.splice(i, 1); zones.splice(j, 0, z);
+  if (!GL) zones.forEach(o => stage.appendChild(o.cv));
+  layoutAll(); save();
+  const li = $("zoneList").querySelector(`[data-id="${z.id}"]`), b = li && li.children[d > 0 ? 1 : 2];
+  (b && !b.disabled ? b : li && li.firstChild)?.focus();
+}
+$("zName").addEventListener("input", () => {
+  if (!sel) return;
+  sel.name = $("zName").value.trim().slice(0, 40);
+  layoutAll(); save();
+});
+
+/* ---------------- Valeurs des curseurs ---------------- */
+const fmtX = v => v.toLocaleString("fr-FR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + " ×";
+function syncOutputs() {
+  document.querySelectorAll("output[data-out]").forEach(o => {
+    const v = +$(o.dataset.out).value;
+    o.textContent = o.dataset.fmt === "pct" ? Math.round(v * 100) + " %" : fmtX(v);
+  });
+}
+$("panel").addEventListener("input", e => { if (e.target.type === "range") syncOutputs(); });
+
+/* ---------------- Onglets (l'onglet ouvert est dans l'adresse) ---------------- */
+const TABS = ["zones", "lutin", "keys"];
+function showTab(name, focus) {
+  for (const t of TABS) {
+    const on = t === name, tab = $("tab-" + t);
+    tab.setAttribute("aria-selected", String(on)); tab.tabIndex = on ? 0 : -1;
+    $("tp-" + t).hidden = !on;
+    if (on && focus) tab.focus();
+  }
+  if (ROLE === "control") try { history.replaceState(null, "", location.pathname + location.search + (name === "zones" ? "" : "#" + name)); } catch (e) {}
+}
+TABS.forEach((t, i) => {
+  const tab = $("tab-" + t);
+  tab.onclick = () => showTab(t);
+  tab.addEventListener("keydown", e => {
+    let next = null;
+    if (e.key === "ArrowRight") next = TABS[(i + 1) % TABS.length];
+    else if (e.key === "ArrowLeft") next = TABS[(i - 1 + TABS.length) % TABS.length];
+    else if (e.key === "Home") next = TABS[0];
+    else if (e.key === "End") next = TABS[TABS.length - 1];
+    if (!next) return;
+    e.preventDefault(); e.stopPropagation();
+    showTab(next, true);
+  });
+});
+showTab(TABS.includes(location.hash.slice(1)) ? location.hash.slice(1) : "zones");
+
+/* ---------------- Menus Fichier et Ajouter ----------------
+   Popover API ; le menu s'ouvre sous son bouton et reste dans l'écran. Repli simple sans Popover API. */
+const hasPopover = "popover" in HTMLElement.prototype;
+function placeMenu(menu) {
+  const inv = document.querySelector(`[popovertarget="${menu.id}"]`), r = inv.getBoundingClientRect();
+  const w = menu.offsetWidth, h = menu.offsetHeight;
+  let top = r.bottom + 4;
+  if (h && top + h > window.innerHeight - 8) top = Math.max(8, r.top - h - 4);
+  menu.style.left = Math.max(8, Math.min(r.left, window.innerWidth - w - 8)) + "px";
+  menu.style.top = top + "px";
+}
+document.querySelectorAll(".menu[popover]").forEach(menu => {
+  if (!hasPopover) {
+    menu.removeAttribute("popover"); menu.hidden = true;
+    menu.hidePopover = () => { menu.hidden = true; };
+    document.querySelector(`[popovertarget="${menu.id}"]`).addEventListener("click", () => { menu.hidden = !menu.hidden; if (!menu.hidden) placeMenu(menu); });
+  } else {
+    menu.addEventListener("beforetoggle", e => { if (e.newState === "open") placeMenu(menu); });
+    menu.addEventListener("toggle", e => { if (e.newState === "open") { placeMenu(menu); menu.querySelector("button")?.focus(); } });
+  }
+  // un choix ferme le menu, sauf le premier clic de « Réinitialiser » qui demande confirmation
+  menu.addEventListener("click", e => {
+    const item = e.target.closest(".menu__item");
+    if (item && !(item.id === "bReset" && item.textContent !== "Réinitialiser")) menu.hidePopover();
+  });
+  menu.addEventListener("keydown", e => {
+    if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+    const items = [...menu.querySelectorAll(".menu__item")], i = items.indexOf(document.activeElement);
+    e.preventDefault(); e.stopPropagation();
+    items[(i + (e.key === "ArrowDown" ? 1 : -1) + items.length) % items.length].focus();
+  });
+});
 
 /* ---------------- Export / import du calage ---------------- */
 // Fichier .json avec zones, grilles, perchoirs et réglages du lutin (les fichiers médias ne sont pas inclus).
@@ -1635,7 +2012,7 @@ function toggleFull() {
 }
 function setShow(on, quiet) {
   document.body.classList.toggle("show", on);
-  if (on && !quiet) toast("Spectacle — touche E ou double-clic pour revenir");
+  if (on && !quiet) toast("Spectacle lancé. Touche E ou double-clic pour revenir.");
 }
 let toastT;
 function toast(m) { const t = $("toast"); t.textContent = m; t.style.opacity = 1; clearTimeout(toastT); toastT = setTimeout(() => t.style.opacity = 0, 2600); }
@@ -1655,6 +2032,7 @@ addEventListener("keydown", e => {
   if (e.target.tagName === "SELECT" || e.target.tagName === "INPUT" && e.key !== "Escape") return;
   const k = e.key.toLowerCase();
   if (ROLE === "output") { if (k === "f") toggleFull(); return; }
+  if (e.target.closest?.("#panel") && (k === " " || k === "enter" || k === "tab" || k.startsWith("arrow"))) return;
   if (k === "escape" && document.body.classList.contains("show")) setShow(false);
   else if (k === "e") toggleShow();
   else if (k === "f") toggleFull();
@@ -1673,6 +2051,7 @@ addEventListener("keydown", e => {
 /* ---------------- Sauvegarde ---------------- */
 function save() {
   if (ROLE === "output") return;   // la sortie ne fait que suivre le contrôle
+  renderZoneList();
   try { localStorage.setItem(KEY, JSON.stringify(zones.map(zoneData))); } catch (e) {}
 }
 function load() {
@@ -1708,7 +2087,6 @@ const ppx = p => [p[0] * VW, p[1] * VH];
 function makePerch(a, b) {
   const p = { isPerch: true, a: a.slice(), b: b.slice() };
   p.line = document.createElementNS("http://www.w3.org/2000/svg", "line");
-  p.line.setAttribute("stroke-width", "4"); p.line.setAttribute("stroke-linecap", "round");
   svg.appendChild(p.line);
   p.hA = document.createElement("div"); p.hB = document.createElement("div");
   for (const [h, k] of [[p.hA, "a"], [p.hB, "b"]]) {
@@ -1727,8 +2105,7 @@ function layoutPerch(p) {
   const A = ppx(p.a), B = ppx(p.b), s = p === selPerch;
   p.line.setAttribute("x1", A[0]); p.line.setAttribute("y1", A[1]);
   p.line.setAttribute("x2", B[0]); p.line.setAttribute("y2", B[1]);
-  p.line.setAttribute("stroke", s ? "#ff6b6b" : "rgba(255,120,120,.75)");
-  p.line.setAttribute("stroke-dasharray", s ? "" : "10 7");
+  p.line.setAttribute("class", s ? "pline is-sel" : "pline");
   p.hA.style.left = A[0] + "px"; p.hA.style.top = A[1] + "px";
   p.hB.style.left = B[0] + "px"; p.hB.style.top = B[1] + "px";
   p.hA.classList.toggle("sel", s); p.hB.classList.toggle("sel", s);
@@ -1986,17 +2363,17 @@ function drawElf(g) {
   g.restore();
 }
 function elfUI() {
-  const b = $("bElf"); b.classList.toggle("on", elfCfg.on);
-  b.textContent = elfCfg.on ? "🧝 Lutin activé" : "🧝 Activer le lutin";
-  $("eEdge").value = elfCfg.edge; $("eSize").value = elfCfg.size; $("eEnergy").value = elfCfg.energy;
+  const b = $("bElf"); press(b, elfCfg.on);
+  b.textContent = elfCfg.on ? "Lutin activé" : "Activer le lutin";
+  $("eEdge").value = elfCfg.edge; $("eSize").value = elfCfg.size; $("eEnergy").value = elfCfg.energy; syncOutputs();
 }
 $("bElf").onclick = () => { elfCfg.on = !elfCfg.on; saveElf(); elfUI(); };
 $("eEdge").onchange = e => { elfCfg.edge = e.target.value; saveElf(); };
 $("bDraw").onclick = () => {
   drawMode = !drawMode;
   document.body.classList.toggle("draw", drawMode);
-  $("bDraw").classList.toggle("on", drawMode);
-  $("bDraw").textContent = drawMode ? "✏️ Tracé actif · cliquer pour finir" : "✏️ Tracer un perchoir";
+  press($("bDraw"), drawMode);
+  $("bDraw").textContent = drawMode ? "Terminer le tracé" : "Tracer un perchoir";
   if (drawMode) toast("Glisse sur l'écran pour tracer un perchoir");
 };
 $("bDelPerch").onclick = () => {
@@ -2030,7 +2407,6 @@ function receive(m, src) {
       const asp = m.w / m.h, was = linked;
       linked = true;
       if (!was || Math.abs(asp - outAspect) > 1e-3) { outAspect = asp; document.body.classList.add("linked"); relayout(); linkUI(); }
-      if (!was) toast("Sortie projecteur connectée");
       if (!was || !m.beat) lastSent = "";   // force l'envoi de l'état complet
     } else if (m.type === "bye") unlink();
     else if (m.type === "needMedia" && typeof m.id === "string")
@@ -2089,15 +2465,15 @@ function toggleShow() {
 }
 function linkUI() {
   const b = $("bOut");
-  b.classList.toggle("on", linked);
-  b.textContent = linked ? "🖥️ Sortie connectée" : "🖥️ Ouvrir la sortie projecteur";
-  $("bPrev").style.display = linked ? "" : "none";
-  $("bPrev").classList.toggle("on", preview);
-  $("bShow").textContent = linked && outShow ? "■ Arrêter le spectacle" : "▶ Lancer le spectacle";
+  press(b, linked);
+  b.textContent = linked ? "Sortie connectée" : "Ouvrir la sortie";
+  $("bPrev").hidden = !linked;
+  press($("bPrev"), preview);
+  $("bShow").textContent = linked && outShow ? "Arrêter le spectacle" : "Lancer le spectacle";
   $("bShow").classList.toggle("on", linked && outShow);
-  $("outStatus").innerHTML = linked
-    ? "Le projecteur suit tes réglages en direct. Sur la sortie : <b>double-clic</b> ou <kbd>F</kbd> pour le plein écran."
-    : "Ouvre la sortie, place-la sur le projecteur et passe-la en plein écran : tu règles tout depuis cette fenêtre.";
+  $("outStatus").textContent = linked
+    ? "Le projecteur suit en direct. Double-clic sur la sortie pour son plein écran."
+    : "Ouvre la sortie sur le projecteur pour tout régler d’ici.";
 }
 if (ROLE === "control") {
   $("bOut").onclick = openOutput;
@@ -2119,7 +2495,7 @@ function applyState(m) {
         if (z.pal !== o.pal) { z.pal = o.pal; z.anim.recolor?.(); }
         if (z.size !== o.size) { z.anim.rescale?.(o.size / z.size); z.size = o.size; }
       }
-      z.dens = o.dens; z.speed = o.speed; z.feather = o.feather; z.fit = o.fit || "warp"; z.q = o.q.map(p => p.slice());
+      z.dens = o.dens; z.speed = o.speed; z.feather = o.feather; z.fit = o.fit || "warp"; z.name = o.name || ""; z.q = o.q.map(p => p.slice());
       z.media = o.media ?? null; z.mname = o.mname || ""; z.mfit = o.mfit || "cover"; z.sound = !!o.sound;
       const W = o.warp || flatWarp(2, 2), rebuild = W.nx !== z.warp.nx || W.ny !== z.warp.ny;
       z.warp = cloneWarp(W);
@@ -2128,6 +2504,9 @@ function applyState(m) {
     keep.add(z);
   }
   zones.filter(z => !keep.has(z)).forEach(removeZone);
+  const order = new Map(m.zones.map((o, i) => [o.id, i]));   // même ordre d'empilement que le contrôle
+  zones.sort((a, b) => order.get(a.id) - order.get(b.id));
+  if (!GL) zones.forEach(z => stage.appendChild(z.cv));
   sel = zones.find(z => z.id === m.sel) || null; selCorner = m.selCorner; selPt = m.selPt || null;
   // perchoirs mis à jour sur place pour que le lutin ne soit pas déplacé à chaque glissement
   while (perches.length > m.perches.length) removePerch(perches[perches.length - 1]);
@@ -2143,7 +2522,7 @@ if (ROLE === "output") {
   hello(false);
   setInterval(() => hello(true), 1500);
   addEventListener("pagehide", () => send({ type: "bye" }));
-  setTimeout(() => { if (!gotState) toast("En attente de la fenêtre de contrôle… ouvre la sortie depuis le panneau « Affichage »."); }, 1500);
+  setTimeout(() => { if (!gotState) toast("En attente de la fenêtre de contrôle… ouvre-la depuis le bouton « Ouvrir la sortie »."); }, 1500);
 }
 
 /* ---------------- Rendu ---------------- */
