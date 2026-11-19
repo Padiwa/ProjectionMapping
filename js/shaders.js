@@ -507,8 +507,7 @@ function ensureShader(z) {
     if (Number.isFinite(P.uTwist) && sh.twist === undefined) sh.twist = P.uTwist;
     delete P.uZoom; delete P.uTwist;
   }
-  const num = (v, lo, hi) => (Number.isFinite(v) ? clamp(v, lo, hi) : 0);
-  sh.zoom = num(sh.zoom, -2, 2); sh.spin = num(sh.spin, -2, 2); sh.twist = num(sh.twist, -2, 2); sh.mirror = !!sh.mirror;
+  sh.zoom = num(sh.zoom, 0, -2, 2); sh.spin = num(sh.spin, 0, -2, 2); sh.twist = num(sh.twist, 0, -2, 2); sh.mirror = !!sh.mirror;
   return z.shader;
 }
 

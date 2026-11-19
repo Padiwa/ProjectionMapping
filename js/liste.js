@@ -16,7 +16,7 @@ function splitCube(c) {
   const g = "g" + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), base = c.name || "Cube";
   const conv = l => {   // un effet de volume n'a pas de sens sur une face seule : il devient un kaléidoscope
     const L = JSON.parse(JSON.stringify(l));
-    if (CUBE_EFFECTS.has(L.type) || L.type === "scene3d") { L.type = "shader"; L.shader = shaderOf("kaleido"); }
+    if (typeOf(L.type).cube) { L.type = "shader"; L.shader = shaderOf("kaleido"); }
     return L;
   };
   const look = conv(lookOf(c)), at = zones.indexOf(c);
@@ -33,8 +33,8 @@ function shapeUI() {   // un cube n'a ni grille, ni mode d'image, ni bords doux 
   const cube = !!sel && sel.kind === "cube";
   for (const id of ["cWarp", "cFeather"]) $(id).closest("label").hidden = cube;
   // pour un cube, « Image » choisit entre le patron et la vue du projecteur
-  const fo = $("cFit").options, fx = cube && (CUBE_EFFECTS.has(sel.type) || sel.type === "scene3d");
-  if (cube && sel.type === "scene3d") $("cFit").value = "cut";
+  const fo = $("cFit").options, fx = cube && typeOf(sel.type).cube;
+  if (cube && typeOf(sel.type).projector) $("cFit").value = "cut";
   fo[0].text = cube ? "Patron, suit chaque face" : "Déformée"; fo[1].text = cube ? "Vue du projecteur" : "Découpée";
   $("cFit").disabled = fx;
   $("cFit").title = fx ? "Les effets de volume sont toujours dessinés face par face." : cube
@@ -54,10 +54,8 @@ function zoneLabel(z) {
 }
 function zoneMeta(z) {
   const parts = [];
-  if (z.type === "media") parts.push(z.media === "camera" ? "caméra" : z.mname || "aucun fichier");
-  else if (z.type === "dice") parts.push(z.dice.at && Date.now() - z.dice.at < diceDur(z) ? "dé qui roule" : "dé : " + z.dice.vals.join(" · "));
-  else if (z.type === "scene3d") parts.push("scène 3D, " + (z.media ? z.mname || "modèle" : "démonstration"));
-  else if (z.type === "shader") parts.push("shader " + (SHADERS[z.shader && z.shader.id] ? SHADERS[z.shader.id].name.toLowerCase() : "personnalisé"));
+  const meta = typeOf(z.type).meta;
+  if (meta) parts.push(meta(z));
   else if (z.name || z.kind === "cube") parts.push(NAMES[z.type].toLowerCase());
   if (z.kind === "cube") parts.unshift("cube");
   else parts.push(z.warp.nx > 2 ? `grille ${z.warp.nx} × ${z.warp.ny}` : "4 coins");

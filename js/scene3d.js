@@ -13,7 +13,7 @@ const S3D_PAL = { nature: ["#8a8f9c", "#fff1d6", "#ff8c42"], neon: ["#26335c", "
 // coins du cube dans l'ordre des sommets calés : arrière-haut, gauche-haut, droite-haut, avant-haut, gauche-bas, droite-bas, avant-bas
 const CUBE_W = [[-1, 1, -1], [-1, 1, 1], [1, 1, -1], [1, 1, 1], [-1, -1, 1], [1, -1, -1], [1, -1, 1]];
 function sanitizeS3d(o) {
-  const d = o && typeof o === "object" ? o : {}, num = (v, def, lo, hi) => (Number.isFinite(v) ? clamp(v, lo, hi) : def);
+  const d = o && typeof o === "object" ? o : {};
   const dims = Array.isArray(d.dims) && d.dims.length === 3 && d.dims.every(Number.isFinite) ? d.dims.map(v => clamp(v, .1, 10)) : [1, 1, 1];
   return { rot: num(d.rot, 0, 0, 360), spin: d.spin !== false, y: num(d.y, 0, -1, 1), light: num(d.light, 1, 0, 3), frame: num(d.frame, .04, 0, .3), clip: Math.round(num(d.clip, 0, -1, 999)), dims };
 }
@@ -237,6 +237,3 @@ class Scene3D {
     this.cam.matrix.copy(Tc); this.cam.matrixWorld.copy(Tc); this.cam.matrixWorldInverse.copy(Tc).invert();
   }
 }
-
-const ANIMS = { birds: Birds, fish: Fish, flowers: Flowers, butterflies: Butterflies, jelly: Jelly, fireflies: Fireflies, petals: Petals, tree: Tree, solar: Solar, media: Media, cubeEdges: CubeEdges, cubeLight: CubeLight, cubeSeq: CubeSeq, cubeWire: CubeWire, cubeFlip: CubeFlip, dice: Dice, shader: Shader, scene3d: Scene3D };
-const NAMES = { birds: "Oiseaux", fish: "Poissons", flowers: "Fleurs", butterflies: "Papillons", jelly: "Méduses", fireflies: "Lucioles", petals: "Pétales", tree: "Sapin", solar: "Système solaire", media: "Média", cubeEdges: "Arêtes lumineuses", cubeLight: "Lumière tournante", cubeSeq: "Faces en séquence", cubeWire: "Fil de fer", cubeFlip: "Faces qui pivotent", dice: "Dé", shader: "Shader", scene3d: "Scène 3D" };

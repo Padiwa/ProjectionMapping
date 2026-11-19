@@ -69,7 +69,7 @@ function mediaUI() {
   const m = !!sel && sel.type === "media";
   $("mediaCtl").style.display = m ? "" : "none";
   ctl.pal.closest("label").style.display = m ? "none" : "";
-  ctl.dens.closest("label").style.display = m || (sel && (sel.type === "scene3d" || sel.type === "dice")) ? "none" : "";
+  ctl.dens.closest("label").style.display = sel && typeOf(sel.type).noDens ? "none" : "";
   if (!m) return;
   $("mName").textContent = sel.media === "camera" ? "Source : caméra" : sel.media ? "Fichier : " + (sel.mname || "?") : "Aucun média choisi";
   press($("bCam"), sel.media === "camera");
@@ -96,9 +96,8 @@ $("fMedia").onchange = async e => {
 ctl.pal.onchange = () => { if (sel) { sel.pal = ctl.pal.value; sel.anim.recolor?.(); colorsUI(); save(); } };
 function effCols(z) {   // les trois couleurs réellement utilisées
   if (z.pal === "custom" && validCols(z.cols)) return z.cols;
-  if (z.type === "scene3d") return S3D_PAL[z.pal] || S3D_PAL.nature;
-  if (z.type === "dice") return DICE_PAL[z.pal] || DICE_PAL.nature;
-  return (z.type === "shader" ? SH_PAL[z.pal] || SH_PAL.nature : (CUBE_PAL[z.pal] || CUBE_PAL.nature).slice(0, 3));
+  const P = typeOf(z.type).pal || CUBE_PAL;
+  return (P[z.pal] || P.nature).slice(0, 3);
 }
 function colorsUI() {
   const ok = !!sel && supportsCustom(sel.type);

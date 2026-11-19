@@ -4,6 +4,7 @@
 const TAU = Math.PI * 2;
 const rand = (a, b) => a + Math.random() * (b - a);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const num = (v, def, lo, hi) => (Number.isFinite(v) ? clamp(v, lo, hi) : def);   // un nombre lu dans une sauvegarde : borné, sinon la valeur par défaut
 const lerp = (a, b, t) => a + (b - a) * t;
 const ease = t => t < 0 ? 0 : t > 1 ? 1 : t * t * (3 - 2 * t);
 const easeOutBack = t => { t = clamp(t, 0, 1); const c = 1.6; return 1 + (c + 1) * Math.pow(t - 1, 3) + c * Math.pow(t - 1, 2); };

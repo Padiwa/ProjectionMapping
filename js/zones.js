@@ -12,7 +12,7 @@ function matrix3d(w, h, q) { // q: TL, TR, BR, BL en pixels
   return `matrix3d(${t[0]},${t[3]},0,${t[6]},${t[1]},${t[4]},0,${t[7]},0,0,1,0,${t[2]},${t[5]},0,${t[8]})`;
 }
 
-/* ---------------- Zones ---------------- */
+/* ---------------- Scène : rôle de la fenêtre, taille et zoom de l'aperçu ---------------- */
 const stage = document.getElementById("stage"), svg = document.getElementById("svg"), overlay = document.getElementById("overlay");
 // "control" : fenêtre avec l'interface ; "output" (?output) : la scène seule, pour le projecteur
 const ROLE = new URLSearchParams(location.search).has("output") ? "output" : "control";
@@ -225,7 +225,7 @@ function compose() {
   }
 }
 
-/* ---------------- Zones ---------------- */
+/* ---------------- Zones : création, poignées, mise en page ---------------- */
 const SVGNS = "http://www.w3.org/2000/svg";
 function makeZone(o) {
   const z = Object.assign({ id: uid++, type: "birds", pal: "nature", dens: 1, speed: 1, size: 1, feather: .08, fit: "warp", name: "", hidden: false,

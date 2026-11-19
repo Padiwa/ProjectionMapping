@@ -15,12 +15,11 @@ const CUBE_FACES = [
 ];
 // « net » : patron déplié, chaque face a sa case (effets de volume, mire, mode Patron).
 // « screen » : vue du projecteur, l'animation couvre la silhouette du cube et passe par toutes les arêtes.
-const CUBE_EFFECTS = new Set(["cubeEdges", "cubeLight", "cubeSeq", "cubeWire", "cubeFlip", "dice"]);
-// la scène 3D est toujours en vue du projecteur : c'est depuis lui qu'elle est calculée
-const cubeMode = z => grid || CUBE_EFFECTS.has(z.type) || (z.cmap === "net" && z.type !== "scene3d") ? "net" : "screen";
+// Les effets de volume sont toujours en patron ; la scène 3D toujours en vue du projecteur (voir js/types.js)
+const cubeMode = z => grid || typeOf(z.type).net || (z.cmap === "net" && !typeOf(z.type).projector) ? "net" : "screen";
 const cubeNet = w => { const S = w / 2; return [{ k: "top", x: 0, y: 0, s: S }, { k: "left", x: 0, y: S, s: S }, { k: "right", x: S, y: S, s: S }]; };
 const CUBE_PAL = { nature: ["#ffd23f", "#ff8c42", "#fff1d0", "#ff5f6d"], neon: ["#29f0ff", "#ff3fd0", "#b4ff4f", "#7a6bff"], mono: ["#ffffff", "#e6e6e6"] };
-const supportsCustom = type => type === "shader" || type === "scene3d" || CUBE_EFFECTS.has(type);   // ceux qui savent utiliser trois couleurs libres
+const supportsCustom = type => !!typeOf(type).pal;   // ceux qui savent utiliser trois couleurs libres
 const validCols = c => Array.isArray(c) && c.length === 3 && c.every(h => /^#[0-9a-f]{6}$/i.test(h));
 const cubeCols = z => z.pal === "custom" && validCols(z.cols) ? z.cols : CUBE_PAL[z.pal] || CUBE_PAL.nature;
 function perimPt(f, p, inset) {   // point du contour d'une face, p de 0 à 4 (un côté par unité)
