@@ -334,6 +334,7 @@ function layoutCube(z) {
   });
   z.label.setAttribute("x", P[6][0]); z.label.setAttribute("y", P[6][1] + 32);
   z.label.setAttribute("class", S_ ? "zlabel is-sel" : "zlabel"); z.label.textContent = zoneLabel(z) + (z.hidden ? " (masquée)" : "");
+  marksUI(z);
 }
 function layout(z) {
   if (z.kind === "cube") return layoutCube(z);
@@ -392,5 +393,13 @@ function layout(z) {
   }
   z.label.setAttribute("x", c[0]); z.label.setAttribute("y", c[1] + 40);
   z.label.setAttribute("class", S ? "zlabel is-sel" : "zlabel"); z.label.textContent = zoneLabel(z) + (z.hidden ? " (masquée)" : "");
+  marksUI(z);
+}
+// Zone masquée dans la scène en cours : ni poignées, ni contour, ni nom, sur l'aperçu comme sur le projecteur.
+// On l'affiche de nouveau avec l'œil de la liste pour la caler.
+function marksUI(z) {
+  const off = !!z.hidden;
+  for (const el of [...z.handles, z.poly, z.mesh, z.label]) el.style.display = off ? "none" : "";
+  if (off) z.pts.forEach(p => { p.el.style.display = "none"; });
 }
 function layoutAll() { zones.forEach(layout); }
