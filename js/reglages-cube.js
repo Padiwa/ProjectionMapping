@@ -1,0 +1,80 @@
+/* Mapping vivant · Réglages du dé et de la scène 3D */
+"use strict";
+
+/* ---------------- Zone Dé : lancer, lancer seul ---------------- */
+const FACE_NAMES = ["dessus", "gauche", "droite"];
+let diceTimer = 0;
+function diceUI() {
+  if (ROLE !== "control") return;
+  const on = !!sel && sel.type === "dice";
+  $("diceCtl").hidden = !on;
+  if (!on) return;
+  const d = sel.dice = sanitizeDice(sel.dice), rolling = d.at && Date.now() - d.at < diceDur(sel);
+  $("diceRes").textContent = rolling ? "Le dé roule…" : `Résultat : ${d.vals.map((v, i) => `${v} ${FACE_NAMES[i]}`).join(", ")}.`;
+  $("diceAuto").value = String(d.auto);
+}
+function rollDice(z) {
+  if (ROLE !== "control" || !z || z.type !== "dice") return;
+  const d = sanitizeDice(z.dice), r = Math.random;
+  z.dice = { ...d, vals: diceThrow(r), rots: [0, 1, 2].map(() => Math.floor(r() * 4)), seed: Math.floor(r() * 1e9), at: Date.now() };
+  save(); diceUI();
+  clearTimeout(diceTimer); diceTimer = setTimeout(() => { diceUI(); renderZoneList(); }, diceDur(z) + 50);
+}
+const rollAll = () => zones.filter(z => z.type === "dice" && !z.hidden).forEach(rollDice);
+function diceTick() {   // lancer seul : vérifié à chaque image par la fenêtre de contrôle
+  if (paused) return;
+  for (const z of zones) if (z.type === "dice" && !z.hidden && z.dice.auto && Date.now() - z.dice.at > z.dice.auto * 1000 + diceDur(z)) rollDice(z);
+}
+if (ROLE === "control") {
+  $("bRoll").onclick = () => rollDice(sel);
+  $("diceAuto").onchange = e => { if (sel && sel.type === "dice") { sel.dice = { ...sanitizeDice(sel.dice), auto: +e.target.value }; save(); } };
+}
+
+/* ---------------- Zone Scène 3D : modèle, animation, placement, proportions ---------------- */
+function s3dCalUI(sol) {
+  if (ROLE !== "control") return;
+  if (!sol) { $("s3dCal").textContent = ""; return; }
+  const px = Math.round(sol.err);
+  $("s3dCal").textContent = px <= 3 ? `Calage du volume : précis (écart moyen ${px} px).`
+    : px <= 10 ? `Calage du volume : correct (écart moyen ${px} px).`
+    : `Calage du volume : approximatif (écart moyen ${px} px). Vérifie les sommets, ou les proportions ci-dessus.`;
+}
+function s3dUI() {
+  const on = !!sel && sel.type === "scene3d";
+  $("s3dCtl").hidden = !on;
+  if (!on) return;
+  const s = sel.s3d = sanitizeS3d(sel.s3d), clips = (sel.anim && sel.anim.clips) || [];
+  $("s3dName").textContent = sel.media ? "Modèle : " + (sel.mname || "?") : "Objet de démonstration";
+  $("s3dClip").replaceChildren(...(clips.length ? clips.map((c, i) => new Option(c.name || `Animation ${i + 1}`, String(i))) : [new Option("Aucune", "0")]));
+  $("s3dClip").disabled = !clips.length;
+  $("s3dClip").value = String(sel.anim && sel.anim.clipOf ? sel.anim.clipOf(s.clip) : 0);
+  $("s3dRot").value = s.rot; $("s3dY").value = s.y; $("s3dLight").value = s.light; $("s3dFrame").value = s.frame;
+  $("s3dDx").value = s.dims[0]; $("s3dDz").value = s.dims[1]; $("s3dDy").value = s.dims[2];
+  press($("s3dSpin"), s.spin);
+  syncOutputs(); s3dCalUI(sel.anim && sel.anim.sol);
+}
+if (ROLE === "control") {
+  const set = (k, v) => { if (sel && sel.type === "scene3d") { sel.s3d = { ...sanitizeS3d(sel.s3d), [k]: v }; save(); } };
+  $("s3dRot").addEventListener("input", e => set("rot", +e.target.value));
+  $("s3dY").addEventListener("input", e => set("y", +e.target.value));
+  $("s3dLight").addEventListener("input", e => set("light", +e.target.value));
+  $("s3dFrame").addEventListener("input", e => set("frame", +e.target.value));
+  for (const [id, i] of [["s3dDx", 0], ["s3dDz", 1], ["s3dDy", 2]]) $(id).addEventListener("input", e => {
+    if (!sel) return; const d = sanitizeS3d(sel.s3d).dims.slice(); d[i] = +e.target.value; set("dims", d);
+  });
+  $("s3dClip").onchange = e => set("clip", +e.target.value);
+  $("s3dSpin").onclick = () => { if (sel && sel.s3d) { set("spin", !sel.s3d.spin); press($("s3dSpin"), sel.s3d.spin); } };
+  $("bModelDemo").onclick = () => { if (sel) { sel.media = null; sel.mname = ""; set("clip", 0); s3dUI(); } };
+  $("bModel").onclick = () => { if (sel) { pickFor = sel; $("fModel").click(); } };
+  $("fModel").onchange = async e => {
+    const f = e.target.files[0], z = pickFor; e.target.value = ""; pickFor = null;
+    if (!f || !z || !zones.includes(z)) return;
+    if (!/\.(glb|gltf)$/i.test(f.name)) { toast("Choisis un modèle 3D au format .glb ou .gltf"); return; }
+    const id = "m" + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+    const kept = await mediaPut({ id, name: f.name, type: /\.gltf$/i.test(f.name) ? "model/gltf+json" : "model/gltf-binary", blob: f });
+    z.media = id; z.mname = f.name; z.s3d = { ...sanitizeS3d(z.s3d), clip: -1 };
+    if (z === sel) s3dUI();
+    save();
+    if (!kept) toast("Modèle chargé, mais il ne sera pas mémorisé dans ce navigateur");
+  };
+}

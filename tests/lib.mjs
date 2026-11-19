@@ -10,6 +10,12 @@ const OUT = path.join(DIR, "output");
 const FIX = path.join(DIR, "fixtures");
 const KEY = "mapping-vivant-v1";
 
+// tout le code de l'appli, dans l'ordre de chargement (pour les tests qui exécutent une fonction de l'appli)
+export function appSource() {
+  const html = fs.readFileSync(path.join(ROOT, "index.html"), "utf8");
+  return [html, ...[...html.matchAll(/<script src="(js\/[^"]+)"/g)].map(m => fs.readFileSync(path.join(ROOT, m[1]), "utf8"))].join("\n");
+}
+
 export const exe = process.env.CHROMIUM || ["/usr/bin/chromium", "/usr/bin/chromium-browser", "/usr/bin/google-chrome"].find(f => fs.existsSync(f));
 
 // Outils donnés à chaque test

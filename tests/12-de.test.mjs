@@ -1,6 +1,4 @@
-import fs from "fs";
-import path from "path";
-import { ROOT } from "./lib.mjs";
+import { appSource } from "./lib.mjs";
 export const title = "dé : tirages réels, lancer, touche D depuis le projecteur, lancer seul";
 export default async t => {
   const p = await t.app();
@@ -9,7 +7,7 @@ export default async t => {
   t.ok((await z()).kind === "cube" && !(await p.isHidden("#diceCtl")), "dé ajouté, réglages visibles");
   t.ok(await p.evaluate(() => getComputedStyle(document.getElementById("cDens").closest("label")).display === "none"), "réglage Quantité masqué (inutile pour un dé)");
   // les tirages : toujours un vrai coin de dé (code de l'appli exécuté ici)
-  const src = fs.readFileSync(path.join(ROOT, "index.html"), "utf8"), cut = (a, b) => src.slice(src.indexOf(a), src.indexOf(b, src.indexOf(a)));
+  const src = appSource(), cut = (a, b) => src.slice(src.indexOf(a), src.indexOf(b, src.indexOf(a)));
   const diceThrow = new Function(cut("const DICE_DIR", "const seeded") + "; return diceThrow;")();
   let bad = 0; const seen = new Set();
   for (let i = 0; i < 3000; i++) { const v = diceThrow(Math.random); seen.add(v.join()); if (new Set(v).size < 3 || v[0] + v[1] === 7 || v[0] + v[2] === 7 || v[1] + v[2] === 7) bad++; }

@@ -1,6 +1,4 @@
-import fs from "fs";
-import path from "path";
-import { ROOT } from "./lib.mjs";
+import { appSource } from "./lib.mjs";
 export const title = "shaders : les 28 modèles, zoom infini, rotation, sens, éditeur de code";
 const BAR = `void mainImage(out vec4 fragColor, in vec2 fragCoord) {
   vec2 uv = (fragCoord - .5 * iResolution.xy) / iResolution.y;
@@ -48,7 +46,7 @@ export default async t => {
   t.ok(/ligne 3|line 3|3:/i.test(err) || /ERROR/i.test(err), `code faux : erreur signalée (« ${err.trim().split("\n")[0].slice(0, 70)} »)`);
   await p.keyboard.press("Escape");
   // ancien kaléidoscope « zoom » de la version précédente : réglages repris
-  const html = fs.readFileSync(path.join(ROOT, "index.html"), "utf8"), a = html.indexOf("const SH_OLD = { kaleido: [`") + 28;
+  const html = appSource(), a = html.indexOf("const SH_OLD = { kaleido: [`") + 28;
   const old = html.slice(a, html.indexOf("`] };", a)).replace(/\\`/g, "`").replace(/\\\\/g, "\\");
   await p.evaluate(src => { const d = JSON.parse(localStorage.getItem("mapping-vivant-v1")); d.find(z => z.type === "shader").shader = { id: "kaleido", base: "kaleido", src, params: { uSides: 8, uZoom: 1.5, uTwist: .5 } }; localStorage.setItem("mapping-vivant-v1", JSON.stringify(d)); }, old);
   await t.reload(); await t.pickZone(0); await p.waitForTimeout(300);
