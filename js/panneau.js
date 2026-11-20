@@ -7,17 +7,37 @@ let drag = null;
 function startDrag(e, z, i) {
   e.preventDefault(); e.stopPropagation();
   select(z); showTab("zones");
-  if (typeof i === "object") selPt = i; else selCorner = i < nCorners(z) ? i : -1;
+  if (typeof i === "object") selPt = i; else selCorner = typeof i === "number" && i < nCorners(z) ? i : -1;
   layoutAll();
   drag = { z, i, x: e.clientX, y: e.clientY, q0: z.q.map(p => p.slice()), w0: cloneWarp(z.warp), v0: z.v ? z.v.map(p => p.slice()) : null,
     grp: linkedTo(z).map(o => [o, o.q.map(p => p.slice())]) };
+  if (i === "rot") {   // rotation autour de la poignée ✥ ; une face liée emporte tout le cube
+    const mvH = z.handles[z.handles.length - 1], c = [parseFloat(mvH.style.left), parseFloat(mvH.style.top)];
+    drag.c = c; drag.a0 = Math.atan2(e.clientY - VY - c[1], e.clientX - VX - c[0]);
+    drag.base = [z, ...linkedTo(z)].map(o => [o, ptsOf(o).map(p => p.slice()), cloneWarp(o.warp)]);
+  }
   e.target.setPointerCapture(e.pointerId);
 }
 addEventListener("pointermove", e => {
   if (!drag) return;
   const dx = (e.clientX - drag.x) / VW, dy = (e.clientY - drag.y) / VH;
   const z = drag.z;
-  if (typeof drag.i === "object") { const { i, j } = drag.i, o = drag.w0.d[j][i]; z.warp.d[j][i] = [o[0] + dx, o[1] + dy]; }
+  if (drag.i === "rot") {
+    let a = Math.atan2(e.clientY - VY - drag.c[1], e.clientX - VX - drag.c[0]) - drag.a0;
+    if (e.shiftKey) a = Math.round(a / (Math.PI / 12)) * (Math.PI / 12);
+    const co = Math.cos(a), si = Math.sin(a), [cx, cy] = drag.c;
+    const turn = ([x, y]) => [(cx + (x * VW - cx) * co - (y * VH - cy) * si) / VW, (cy + (x * VW - cx) * si + (y * VH - cy) * co) / VH];
+    const turnV = ([dx, dy]) => [(dx * VW * co - dy * VH * si) / VW, (dx * VW * si + dy * VH * co) / VH];   // décalages de la grille
+    for (const [o, P, W] of drag.base) {
+      const R = P.map(turn);
+      if (o.kind === "flat") o.q = R; else o.v = R;
+      o.warp = { nx: W.nx, ny: W.ny, d: W.d.map(r => r.map(turnV)) };
+      if (o !== z) layout(o);
+    }
+    drag.deg = Math.round(a * 180 / Math.PI);
+    z.rot.textContent = (drag.deg > 0 ? "+" : "") + drag.deg + "°";
+  }
+  else if (typeof drag.i === "object") { const { i, j } = drag.i, o = drag.w0.d[j][i]; z.warp.d[j][i] = [o[0] + dx, o[1] + dy]; }
   else if (z.kind !== "flat") { const all = drag.i === nCorners(z); z.v = drag.v0.map((p, k) => all || k === drag.i ? [p[0] + dx, p[1] + dy] : p.slice()); }
   else if (drag.i < 4) { z.q[drag.i] = [drag.q0[drag.i][0] + dx, drag.q0[drag.i][1] + dy]; linkSync(z, drag.i); }
   else {   // ✥ : une face liée emporte tout le cube
@@ -26,7 +46,7 @@ addEventListener("pointermove", e => {
   }
   layout(z);
 });
-const endDrag = () => { if (drag) { drag = null; save(); } };
+const endDrag = () => { if (drag) { if (drag.i === "rot") drag.z.rot.textContent = "⟳"; drag = null; save(); } };
 addEventListener("pointerup", endDrag);
 addEventListener("pointercancel", endDrag);
 

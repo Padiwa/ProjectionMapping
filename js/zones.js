@@ -266,6 +266,11 @@ function makeZone(o) {
   z.anim = new ANIMS[z.type](z); z.t = 0;
   z.handles = [];
   buildHandles(z);
+  // ⟳ : au-dessus de la poignée ✥, fait tourner la zone autour d'elle (zone choisie seulement)
+  z.rot = document.createElement("div"); z.rot.className = "handle rot"; z.rot.textContent = "⟳";
+  z.rot.title = "Tourner la zone (Maj : par pas de 15°)";
+  overlay.appendChild(z.rot);
+  z.rot.addEventListener("pointerdown", e => startDrag(e, z, "rot"));
   buildPtHandles(z);
   z.poly = document.createElementNS(SVGNS, "polygon");
   z.mesh = document.createElementNS(SVGNS, "path");
@@ -287,7 +292,7 @@ function buildHandles(z) {   // coins (sommets du cube ou du polygone), puis la 
 }
 function removeZone(z) {
   z.anim.dispose?.(); z.ghosts.slice().forEach(gh => dropGhost(z, gh));
-  z.cv.remove(); z.handles.forEach(h => h.remove()); z.pts.forEach(p => p.el.remove());
+  z.cv.remove(); z.handles.forEach(h => h.remove()); z.rot.remove(); z.pts.forEach(p => p.el.remove());
   z.poly.remove(); z.mesh.remove(); z.label.remove();
   if (GL && z.tex) { GL.g.deleteTexture(z.tex); if (z.vbo) GL.g.deleteBuffer(z.vbo); }
   if (GL && z.cvbos) [...z.cvbos.net, ...z.cvbos.screen].forEach(b => GL.g.deleteBuffer(b));
@@ -346,10 +351,18 @@ function layoutCube(z) {
   marksUI(z);
 }
 // Polygone : le contenu est dessiné dans la boîte englobante, puis découpé par la forme (polyMask, dans rendu.js).
+// Centre de gravité de la surface (pour un triangle : le point de rencontre des médianes), en pixels.
+function polyCentre(P) {
+  let A = 0, cx = 0, cy = 0;
+  P.forEach((p, k) => { const q = P[(k + 1) % P.length], c = p[0] * q[1] - q[0] * p[1]; A += c; cx += (p[0] + q[0]) * c; cy += (p[1] + q[1]) * c; });
+  return Math.abs(A) > 1e-6 ? [cx / (3 * A), cy / (3 * A)] : P.reduce((s, p) => [s[0] + p[0] / P.length, s[1] + p[1] / P.length], [0, 0]);
+}
 function layoutPoly(z) {
   const P = z.v.map(([x, y]) => [x * VW, y * VH]), S_ = z === sel;
-  const xs = z.v.map(p => p[0]), ys = z.v.map(p => p[1]);
-  const x0 = Math.min(...xs), y0 = Math.min(...ys), x1 = Math.max(x0 + 1e-3, ...xs), y1 = Math.max(y0 + 1e-3, ...ys);
+  // boîte centrée sur le centre de gravité : le centre d'un shader, d'une image ou d'un kaléidoscope tombe au centre de la forme
+  const c = polyCentre(P), cn = [c[0] / VW, c[1] / VH];
+  const hx = Math.max(5e-4, ...z.v.map(p => Math.abs(p[0] - cn[0]))), hy = Math.max(5e-4, ...z.v.map(p => Math.abs(p[1] - cn[1])));
+  const x0 = cn[0] - hx, x1 = cn[0] + hx, y0 = cn[1] - hy, y1 = cn[1] + hy;
   z.q = [[x0, y0], [x1, y0], [x1, y1], [x0, y1]]; z.H = homog(z.q);
   z.bb = [x0 * VW, y0 * VH, (x1 - x0) * VW, (y1 - y0) * VH];
   z.sw = z.bb[2]; z.sh = z.bb[3];
@@ -365,7 +378,6 @@ function layoutPoly(z) {
   z.poly.setAttribute("class", (S_ ? "zpoly is-sel" : "zpoly") + (z.hidden ? " is-hidden" : ""));
   z.mesh.setAttribute("d", "");
   smallHandles(z, Math.min(z.sw, z.sh) < 90);
-  const c = P.reduce((s, p) => [s[0] + p[0] / P.length, s[1] + p[1] / P.length], [0, 0]);
   z.handles.forEach((hd, i) => {
     const p = i < P.length ? P[i] : c;
     hd.style.left = p[0] + "px"; hd.style.top = p[1] + "px";
@@ -441,5 +453,9 @@ function marksUI(z) {
   const off = !!z.hidden;
   for (const el of [...z.handles, z.poly, z.mesh, z.label]) el.style.display = off ? "none" : "";
   if (off) z.pts.forEach(p => { p.el.style.display = "none"; });
+  const mv = z.handles[z.handles.length - 1], small = mv.classList.contains("is-small");
+  z.rot.style.display = off || z !== sel ? "none" : "";
+  z.rot.style.left = mv.style.left; z.rot.style.top = (parseFloat(mv.style.top) - (small ? 34 : 52)) + "px";
+  z.rot.classList.toggle("is-small", small);
 }
 function layoutAll() { zones.forEach(layout); }
