@@ -118,10 +118,31 @@ function solidUI() {
   $("solFaces").hidden = !faced;
   if (faced) {
     const rows = names.map((nm, i) => {
+      const box = document.createElement("div"); box.className = "facerow";
       const l = document.createElement("label"); l.className = "field";
       const sp = document.createElement("span"); sp.textContent = nm;
-      const se = faceSelect(); se.value = s.faces[i] || ""; se.dataset.face = i;
-      l.append(sp, se); return l;
+      const c = s.faces[i] || "", se = faceSelect(); se.value = c; se.dataset.face = i;
+      l.append(sp, se); box.append(l);
+      if (c) {   // sous la face : ses couleurs
+        const sh = c.startsWith("sh:"), fc = (s.fcol || [])[i] || "";
+        const pl = document.createElement("label"); pl.className = "field field--sub";
+        const ps = document.createElement("span"); ps.textContent = "Couleurs";
+        const pe = document.createElement("select"); pe.dataset.fpal = i;
+        pe.append(new Option("Celles de la zone", ""), new Option("Naturel", "nature"), new Option("Néon", "neon"), new Option("Blanc pur", "mono"));
+        if (sh) pe.append(new Option("Personnalisées", "custom"));
+        pe.value = Array.isArray(fc) ? (sh ? "custom" : "") : fc;
+        pl.append(ps, pe); box.append(pl);
+        if (sh) {
+          const cr = document.createElement("div"); cr.className = "colrow field--sub";
+          const cs = document.createElement("span"); cs.textContent = "Teintes"; cr.append(cs);
+          faceCols(sel, s, i).forEach((h, k) => {
+            const inp = document.createElement("input"); inp.type = "color"; inp.value = h; inp.dataset.fcol = i;
+            inp.setAttribute("aria-label", `${nm} : couleur ${k + 1}`); cr.append(inp);
+          });
+          box.append(cr);
+        }
+      }
+      return box;
     });
     $("solFaceList").replaceChildren(...rows);
     const all = names.map((_, i) => s.faces[i] || "");
@@ -137,10 +158,27 @@ if (ROLE === "control") {
   { const all = faceSelect(); all.id = "solAll"; all.prepend(new Option("Différentes", "*")); $("solAll").replaceWith(all); }
   const setFaces = f => { if (sel && sel.type === "solid") { sel.solid = { ...sanitizeSolid(sel.solid), faces: f }; save(); solidUI(); } };
   $("solAll").onchange = e => { if (e.target.value !== "*" && sel) setFaces(faceNames(sel.solid.shape).map(() => e.target.value)); };
+  const fcolsOf = () => faceNames(sel.solid.shape).map((_, k) => (sel.solid.fcol || [])[k] || "");
   $("solFaceList").onchange = e => {
-    const i = +e.target.dataset.face; if (!sel || !Number.isInteger(i)) return;
-    const f = faceNames(sel.solid.shape).map((_, k) => sel.solid.faces[k] || ""); f[i] = e.target.value; setFaces(f);
+    if (!sel || sel.type !== "solid") return;
+    const d = e.target.dataset;
+    if (d.face !== undefined) { const f = faceNames(sel.solid.shape).map((_, k) => sel.solid.faces[k] || ""); f[+d.face] = e.target.value; setFaces(f); }
+    else if (d.fpal !== undefined) {   // palette d'une face ; « Personnalisées » part des teintes affichées
+      const i = +d.fpal, fc = fcolsOf();
+      fc[i] = e.target.value === "custom" ? faceCols(sel, sel.solid, i).slice() : e.target.value;
+      sel.solid = { ...sanitizeSolid(sel.solid), fcol: fc }; save(); solidUI();
+    }
   };
+  // une teinte touchée : la face passe en « Personnalisées » (sans refaire la liste : le sélecteur reste ouvert)
+  $("solFaceList").addEventListener("input", e => {
+    const i = e.target.dataset.fcol;
+    if (i === undefined || !sel || sel.type !== "solid") return;
+    const box = e.target.closest(".facerow"), fc = fcolsOf();
+    fc[+i] = [...box.querySelectorAll("input[type=color]")].map(x => x.value.toLowerCase());
+    sel.solid = { ...sanitizeSolid(sel.solid), fcol: fc };
+    box.querySelector("select[data-fpal]").value = "custom";
+    save();
+  });
   $("solShape").onchange = e => {
     set("shape", e.target.value); solidUI(); renderZoneList();
     if (e.target.value === "model" && sel && !sel.media) { pickFor = sel; $("fModel").click(); }

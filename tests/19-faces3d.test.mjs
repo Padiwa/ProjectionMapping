@@ -21,6 +21,20 @@ export default async t => {
   const z = (await t.zones()).at(-1), C = await t.at(t.centre(z.q));
   const [mid] = await t.lum(p, [C], 8);
   t.ok(mid > 30, `l'objet est visible (${mid})`);
+  // les couleurs d'une face, juste en dessous d'elle
+  const row4 = p.locator("#solFaceList .facerow").nth(4);
+  t.ok(await row4.locator("select[data-fpal]").count() === 1 && await row4.locator("input[type=color]").count() === 3, "sous la face Devant (shader) : un menu Couleurs et ses trois teintes");
+  t.ok(await p.locator("#solFaceList .facerow").nth(0).locator("input[type=color]").count() === 0, "sous une face Oiseaux : le menu Couleurs seul (palettes)");
+  const red = ["#ff0000", "#ff0000", "#ff0000"];
+  for (let k = 0; k < 3; k++) await row4.locator("input[type=color]").nth(k).fill(red[k]);
+  await p.waitForTimeout(400);
+  s = (await t.zones()).at(-1).solid;
+  const f4 = await p.evaluate(() => { const f = sel.anim.faceAnims.find(f => f.i === 4), d = f.g.getImageData(0, 0, f.S, f.S).data; let r = 0, g = 0; for (let i = 0; i < d.length; i += 4) { r += d[i]; g += d[i + 1]; } return { pal: f.fz.pal, r, g }; });
+  t.ok(JSON.stringify(s.fcol[4]) === JSON.stringify(red) && await row4.locator("select[data-fpal]").inputValue() === "custom" && f4.pal === "custom" && f4.r > 4 * f4.g,
+    "teintes rouges sur le shader de Devant : enregistrées, « Personnalisées », la face devient rouge");
+  t.ok(await p.evaluate(() => sel.anim.faceAnims.length) === 6 && !s.fcol[0], "les autres faces gardent leurs couleurs, rien n'est relancé");
+  await p.locator("#solFaceList .facerow").nth(0).locator("select[data-fpal]").selectOption("neon"); await p.waitForTimeout(300);
+  t.ok((await t.zones()).at(-1).solid.fcol[0] === "neon" && await p.evaluate(() => sel.anim.faceAnims.find(f => f.i === 0).fz.pal) === "neon", "palette Néon pour les oiseaux de la face Droite");
   await t.shot(p, "faces3d");
   // teinte unie : retour au matériau commun
   await p.locator('#solFaceList select[data-face="0"]').selectOption(""); await p.waitForTimeout(300);
@@ -32,10 +46,11 @@ export default async t => {
   await p.selectOption("#solShape", "torus"); await p.waitForTimeout(150);
   t.ok(await p.isHidden("#solFaces"), "tore : pas de choix par face");
   await p.selectOption("#solShape", "dodeca"); await p.waitForTimeout(500);
-  t.ok(await p.locator("#solFaceList select").count() === 12 && await p.evaluate(() => sel.anim.faceAnims.length) === 5, "dodécaèdre : 12 faces, les choix déjà faits sont repris");
+  t.ok(await p.locator("#solFaceList select[data-face]").count() === 12 && await p.evaluate(() => sel.anim.faceAnims.length) === 5, "dodécaèdre : 12 faces, les choix déjà faits sont repris");
   // la sortie
   const out = await t.output();
   await out.waitForTimeout(1500);
+  t.ok(await out.evaluate(() => { const f = zones.at(-1).anim.faceAnims.find(f => f.i === 4); return f && f.fz.pal === "custom" && f.fz.cols[0] === "#ff0000"; }), "la sortie reçoit les couleurs des faces");
   t.ok(JSON.stringify((await t.last(out)).zones.at(-1).solid.faces) === JSON.stringify((await t.zones()).at(-1).solid.faces)
     && await out.evaluate(() => zones.at(-1).anim.faceAnims && zones.at(-1).anim.faceAnims.length === 5), "la sortie reçoit et dessine les faces");
 };

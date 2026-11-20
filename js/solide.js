@@ -17,12 +17,27 @@ const SOLID_FACES = { cube: ["Droite", "Gauche", "Dessus", "Dessous", "Devant", 
   prism: ["Côté 1", "Côté 2", "Côté 3", "Dessus", "Dessous"], octa: 8, dodeca: 12, ico: 20 };
 const faceNames = shape => { const f = SOLID_FACES[shape]; return !f ? [] : Array.isArray(f) ? f : Array.from({ length: f }, (_, i) => `Face ${i + 1}`); };
 const FACE_ANIMS = ["birds", "fish", "flowers", "butterflies", "jelly", "fireflies", "petals", "tree", "solar"];
+// Couleurs d'une face : "" celles de la zone, une palette, ou trois teintes (shaders seulement)
+const FACE_PALS = ["nature", "neon", "mono"];
+const validFcol = c => c === "" || FACE_PALS.includes(c) || validCols(c);
 const validFace = c => c === "" || FACE_ANIMS.includes(c) || (typeof c === "string" && c.startsWith("sh:") && !!SHADERS[c.slice(3)]);
 function sanitizeSolid(o) {
   const d = o && typeof o === "object" ? o : {};
   return { shape: SOLID_SHAPES[d.shape] ? d.shape : "cube", axis: SOLID_AXES[d.axis] ? d.axis : "y", look: SOLID_LOOKS[d.look] ? d.look : "edges",
     phase: num(d.phase, 0, 0, 360), tilt: num(d.tilt, 20, -60, 60),
-    faces: Array.isArray(d.faces) ? d.faces.slice(0, 20).map(c => (validFace(c) ? c : "")) : [] };
+    faces: Array.isArray(d.faces) ? d.faces.slice(0, 20).map(c => (validFace(c) ? c : "")) : [],
+    fcol: Array.isArray(d.fcol) ? d.fcol.slice(0, 20).map(c => (validFcol(c) ? (Array.isArray(c) ? c.map(h => h.toLowerCase()) : c) : "")) : [] };
+}
+// palette et teintes réellement utilisées par une face (une animation n'a que des palettes)
+function faceLook(z, s, i, shader) {
+  const c = (s.fcol || [])[i] || "";
+  if (Array.isArray(c) && shader) return { pal: "custom", cols: c };
+  if (typeof c === "string" && c) return { pal: c, cols: z.cols };
+  return { pal: z.pal === "custom" && !shader ? "nature" : z.pal, cols: z.cols };
+}
+function faceCols(z, s, i) {   // les trois teintes d'un shader de face, pour les champs couleur
+  const L = faceLook(z, s, i, true);
+  return L.pal === "custom" && validCols(L.cols) ? L.cols : SH_PAL[L.pal] || SH_PAL.nature;
 }
 // Découpe un solide en faces planes : un groupe par face (une matière chacune) et des coordonnées d'image
 // à plat sur chaque face, centrées, carrées, le haut vers le haut quand la face est debout.
@@ -108,11 +123,11 @@ class Solid3D {
       const mats = Array.from({ length: count }, (_, i) => {
         const c = faces[i] || "";
         if (!c) return this.faceMat;
-        const fz = { type: c.startsWith("sh:") ? "shader" : c, pal: z.pal === "custom" && !c.startsWith("sh:") ? "nature" : z.pal, cols: z.cols,
-          dens: z.dens, speed: z.speed, size: z.size, shader: c.startsWith("sh:") ? shaderOf(c.slice(3)) : null };
+        const sh = c.startsWith("sh:");
+        const fz = { type: sh ? "shader" : c, ...faceLook(z, z.solid, i, sh), dens: z.dens, speed: z.speed, size: z.size, shader: sh ? shaderOf(c.slice(3)) : null };
         const cv = document.createElement("canvas"); cv.width = cv.height = S;
         const tex = new T.CanvasTexture(cv); tex.encoding = T.sRGBEncoding;
-        this.faceAnims.push({ fz, anim: new ANIMS[fz.type](fz), cv, g: cv.getContext("2d"), tex, S, t: 0 });
+        this.faceAnims.push({ i, sh, fz, anim: new ANIMS[fz.type](fz), cv, g: cv.getContext("2d"), tex, S, t: 0 });
         return new T.MeshStandardMaterial({ map: tex, emissiveMap: tex, emissive: 0xffffff, emissiveIntensity: .6, roughness: .6, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
       });
       grp.add(new T.Mesh(fg, mats));
@@ -194,6 +209,9 @@ class Solid3D {
     const cols = solidCols(z);
     for (const f of this.faceAnims || []) {   // les faces animées : fond sombre de la teinte des faces, puis l'animation
       Object.assign(f.fz, { dens: z.dens, speed: z.speed, size: z.size });
+      const L = faceLook(z, s, f.i, f.sh);   // couleurs de la face : suivies en direct, sans relancer l'animation
+      if (L.pal !== f.fz.pal) { f.fz.pal = L.pal; f.anim.recolor?.(); }
+      f.fz.cols = L.cols;
       f.g.setTransform(1, 0, 0, 1, 0, 0); f.g.globalAlpha = 1; f.g.globalCompositeOperation = "source-over";
       f.g.fillStyle = "#000"; f.g.fillRect(0, 0, f.S, f.S);
       f.g.globalAlpha = .3; f.g.fillStyle = cols[0]; f.g.fillRect(0, 0, f.S, f.S); f.g.globalAlpha = 1;
