@@ -2,12 +2,12 @@
 "use strict";
 
 /* ---------------- Glisser ---------------- */
-// i : 0–3 = coin, 4 = déplacer la zone, {i, j} = point de la grille
+// i : un coin (0–3, sommets du cube ou du polygone), nCorners(z) = déplacer la zone, {i, j} = point de la grille
 let drag = null;
 function startDrag(e, z, i) {
   e.preventDefault(); e.stopPropagation();
   select(z); showTab("zones");
-  if (typeof i === "object") selPt = i; else selCorner = i < (z.kind === "cube" ? 7 : 4) ? i : -1;
+  if (typeof i === "object") selPt = i; else selCorner = i < nCorners(z) ? i : -1;
   layoutAll();
   drag = { z, i, x: e.clientX, y: e.clientY, q0: z.q.map(p => p.slice()), w0: cloneWarp(z.warp), v0: z.v ? z.v.map(p => p.slice()) : null,
     grp: linkedTo(z).map(o => [o, o.q.map(p => p.slice())]) };
@@ -18,7 +18,7 @@ addEventListener("pointermove", e => {
   const dx = (e.clientX - drag.x) / VW, dy = (e.clientY - drag.y) / VH;
   const z = drag.z;
   if (typeof drag.i === "object") { const { i, j } = drag.i, o = drag.w0.d[j][i]; z.warp.d[j][i] = [o[0] + dx, o[1] + dy]; }
-  else if (z.kind === "cube") z.v = drag.v0.map((p, k) => drag.i === 7 || k === drag.i ? [p[0] + dx, p[1] + dy] : p.slice());
+  else if (z.kind !== "flat") { const all = drag.i === nCorners(z); z.v = drag.v0.map((p, k) => all || k === drag.i ? [p[0] + dx, p[1] + dy] : p.slice()); }
   else if (drag.i < 4) { z.q[drag.i] = [drag.q0[drag.i][0] + dx, drag.q0[drag.i][1] + dy]; linkSync(z, drag.i); }
   else {   // ✥ : une face liée emporte tout le cube
     z.q = drag.q0.map(p => [p[0] + dx, p[1] + dy]);
@@ -50,7 +50,8 @@ document.querySelectorAll("[data-add]").forEach(b => b.onclick = () => {
   $("addMenu").hidePopover?.();
   const n = zones.length, ox = (n % 4) * .05, oy = (n % 3) * .05;
   const cube3d = b.dataset.add === "cube3d", dice = b.dataset.add === "dice";
-  const z = makeZone(b.dataset.add === "cube" || cube3d || dice
+  const z = b.dataset.add === "triangle" ? makeZone({ kind: "poly", type: "birds", v: [[.46 + ox, .22 + oy], [.64 + ox, .62 + oy], [.28 + ox, .62 + oy]], q: [[0, 0], [1, 0], [1, 1], [0, 1]] })
+    : makeZone(b.dataset.add === "cube" || cube3d || dice
     ? { kind: "cube", type: cube3d ? "scene3d" : dice ? "dice" : "cubeEdges", cmap: "screen", v: CUBE_V.map(([x, y]) => [x + ox, y + oy]), q: [[0, 0], [1, 0], [1, 1], [0, 1]] }
     : { type: b.dataset.add, q: [[.3 + ox, .25 + oy], [.62 + ox, .25 + oy], [.62 + ox, .62 + oy], [.3 + ox, .62 + oy]] });
   select(z); showTab("zones"); save();
@@ -131,8 +132,36 @@ $("bCopyFaces").onclick = () => {
   for (const o of linkedTo(sel)) applyLook(o, { ...JSON.parse(JSON.stringify(L)), hidden: o.hidden }, 0);
   layoutAll(); save();
 };
+/* --- polygone : autant de sommets que l'on veut --- */
+// Une zone à 4 coins devient un polygone au premier sommet ajouté (son image est alors découpée, sans perspective).
+function toPoly(z) {
+  const at = zones.indexOf(z), n = makeZone({ ...zoneData(z), kind: "poly", v: z.q.map(p => p.slice()), warp: null, link: null });
+  removeZone(z);
+  zones = zones.filter(o => o !== n); zones.splice(at, 0, n);
+  return n;
+}
+function addVertex() {
+  if (!sel || sel.link || sel.kind === "cube") return;
+  const z = sel.kind === "poly" ? sel : toPoly(sel), V = z.v, N = V.length;
+  if (N >= POLY_MAX) { toast(`${POLY_MAX} sommets au plus`); return; }
+  // après le sommet choisi, sinon au milieu du plus long côté
+  const len = k => Math.hypot((V[(k + 1) % N][0] - V[k][0]) * VW, (V[(k + 1) % N][1] - V[k][1]) * VH);
+  const i = selCorner >= 0 && selCorner < N && z === sel ? selCorner : V.reduce((b, _, k) => len(k) > len(b) ? k : b, 0);
+  const a = V[i], b = V[(i + 1) % N];
+  V.splice(i + 1, 0, [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]);
+  buildHandles(z);
+  if (z !== sel) select(z);
+  selCorner = i + 1; layoutAll(); shapeUI(); renderZoneList(); save();
+}
+function removeVertex() {
+  if (!sel || sel.kind !== "poly" || sel.v.length <= 3) return;
+  sel.v.splice(selCorner >= 0 && selCorner < sel.v.length ? selCorner : sel.v.length - 1, 1);
+  buildHandles(sel); selCorner = -1; layoutAll(); shapeUI(); renderZoneList(); save();
+}
+$("bVAdd").onclick = addVertex;
+$("bVDel").onclick = removeVertex;
 $("bRot").onclick = () => {
-  if (!sel || sel.kind === "cube") return;
+  if (!sel || sel.kind !== "flat") return;
   sel.q = [sel.q[3], sel.q[0], sel.q[1], sel.q[2]];
   // la grille tourne avec : nouveau point (i', j') = ancien point (j', ny-1-i')
   const W = sel.warp, R = flatWarp(W.ny, W.nx);

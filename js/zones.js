@@ -59,7 +59,12 @@ const isPt = p => Array.isArray(p) && p.length === 2 && p.every(Number.isFinite)
 const validWarp = w => !!w && Number.isInteger(w.nx) && Number.isInteger(w.ny) && w.nx >= 2 && w.nx <= 6 && w.ny >= 2 && w.ny <= 6 &&
   Array.isArray(w.d) && w.d.length === w.ny && w.d.every(r => Array.isArray(r) && r.length === w.nx && r.every(isPt));
 const validCube = o => Array.isArray(o.v) && o.v.length === 7 && o.v.every(isPt);
-const validZone = o => !!o && !!ANIMS[o.type] && Array.isArray(o.q) && o.q.length === 4 && o.q.every(isPt) && (o.kind !== "cube" || validCube(o));
+// Polygone : de 3 à POLY_MAX sommets, dans l'ordre du contour
+const POLY_MAX = 24;
+const validPoly = v => Array.isArray(v) && v.length >= 3 && v.length <= POLY_MAX && v.every(isPt);
+const nCorners = z => z.kind === "cube" ? 7 : z.kind === "poly" ? z.v.length : 4;   // la poignée ✥ suit les sommets
+const ptsOf = z => z.kind === "flat" ? z.q : z.v;   // les points que l'on cale
+const validZone = o => !!o && !!ANIMS[o.type] && Array.isArray(o.q) && o.q.length === 4 && o.q.every(isPt) && (o.kind !== "cube" || validCube(o)) && (o.kind !== "poly" || validPoly(o.v));
 let zones = [], sel = null, selCorner = -1, selPt = null, grid = false, paused = false;
 const DPR = Math.min(window.devicePixelRatio || 1, 2);
 let uid = 1;
@@ -218,7 +223,7 @@ function compose() {
     g.enableVertexAttribArray(aT); g.vertexAttribPointer(aT, 2, g.FLOAT, false, 24, 8);
     g.enableVertexAttribArray(aG); g.vertexAttribPointer(aG, 2, g.FLOAT, false, 24, 16);
     const m = Math.max(1, Math.min(z.sw, z.sh));
-    g.uniform2f(uFs, z.sw / m, z.sh / m); g.uniform1f(uFe, grid ? 0 : z.feather);
+    g.uniform2f(uFs, z.sw / m, z.sh / m); g.uniform1f(uFe, grid || z.kind === "poly" ? 0 : z.feather);   // polygone : bords doux dans son masque
     if (!z.convex) continue;   // coins croisés : rien plutôt qu'une image qui part à l'infini
     if (!grid) for (const gh of z.ghosts) { if (!gh.tex) gh.tex = newTex(); paint(gh.tex, gh.cv, gh.a); }   // fondu : l'ancien contenu s'efface
     if (a > 0) paint(z.tex, z.cv, a);
@@ -232,8 +237,8 @@ function makeZone(o) {
     media: null, mname: "", mfit: "cover", sound: false,
     q: [[.3, .3], [.7, .3], [.7, .7], [.3, .7]] }, o);
   z.q = z.q.map(p => p.slice());
-  z.kind = o.kind === "cube" && validCube(o) ? "cube" : "flat";
-  if (z.kind === "cube") z.v = o.v.map(p => p.slice()); else delete z.v;
+  z.kind = o.kind === "cube" && validCube(o) ? "cube" : o.kind === "poly" && validPoly(o.v) ? "poly" : "flat";
+  if (z.kind !== "flat") z.v = o.v.map(p => p.slice()); else delete z.v;
   z.cmap = z.kind === "cube" && o.cmap === "net" ? "net" : "screen";
   z.cols = validCols(o.cols) ? o.cols.map(h => h.toLowerCase()) : null;
   if (z.pal === "custom" && !(supportsCustom(z.type) && z.cols)) z.pal = "nature";
@@ -241,7 +246,7 @@ function makeZone(o) {
   z.link = z.kind === "flat" && o.link && typeof o.link.g === "string" && [0, 1, 2].includes(o.link.f) ? { g: o.link.g, f: o.link.f } : null;   // vue du projecteur sauf choix explicite du patron
   z.warp = z.kind === "flat" && validWarp(o.warp) ? cloneWarp(o.warp) : flatWarp(2, 2);
   for (const [k, v] of [["dens", 1], ["speed", 1], ["size", 1], ["feather", .08]]) if (!Number.isFinite(z[k])) z[k] = v;
-  if (z.fit !== "cut") z.fit = "warp";
+  if (z.fit !== "cut" || z.kind === "poly") z.fit = "warp";   // polygone : le contenu remplit la boîte englobante, la forme le découpe
   if (!["cover", "contain", "stretch"].includes(z.mfit)) z.mfit = "cover";
   // un code vide ou absent reprend celui du shader de la bibliothèque dont il vient
   const sh = z.shader, own = sh && typeof sh.src === "string" && sh.src.trim() && sh.src.length < 40000 ? sh.src : null;
@@ -260,13 +265,7 @@ function makeZone(o) {
   z.g = z.cv.getContext("2d");
   z.anim = new ANIMS[z.type](z); z.t = 0;
   z.handles = [];
-  const nC = z.kind === "cube" ? 7 : 4;   // coins (ou sommets du cube), puis la poignée ✥
-  for (let i = 0; i <= nC; i++) {
-    const hd = document.createElement("div"); hd.className = "handle" + (i === nC ? " move" : "");
-    if (i === nC) hd.textContent = "✥";
-    overlay.appendChild(hd); z.handles.push(hd);
-    hd.addEventListener("pointerdown", e => startDrag(e, z, i));
-  }
+  buildHandles(z);
   buildPtHandles(z);
   z.poly = document.createElementNS(SVGNS, "polygon");
   z.mesh = document.createElementNS(SVGNS, "path");
@@ -275,6 +274,16 @@ function makeZone(o) {
   svg.appendChild(z.poly); svg.appendChild(z.mesh); svg.appendChild(z.label);
   zones.push(z); layout(z);
   return z;
+}
+function buildHandles(z) {   // coins (sommets du cube ou du polygone), puis la poignée ✥
+  z.handles.forEach(h => h.remove()); z.handles = [];
+  const nC = nCorners(z);
+  for (let i = 0; i <= nC; i++) {
+    const hd = document.createElement("div"); hd.className = "handle" + (i === nC ? " move" : "");
+    if (i === nC) hd.textContent = "✥";
+    overlay.appendChild(hd); z.handles.push(hd);
+    hd.addEventListener("pointerdown", e => startDrag(e, z, i));
+  }
 }
 function removeZone(z) {
   z.anim.dispose?.(); z.ghosts.slice().forEach(gh => dropGhost(z, gh));
@@ -336,8 +345,39 @@ function layoutCube(z) {
   z.label.setAttribute("class", S_ ? "zlabel is-sel" : "zlabel"); z.label.textContent = zoneLabel(z) + (z.hidden ? " (masquée)" : "");
   marksUI(z);
 }
+// Polygone : le contenu est dessiné dans la boîte englobante, puis découpé par la forme (polyMask, dans rendu.js).
+function layoutPoly(z) {
+  const P = z.v.map(([x, y]) => [x * VW, y * VH]), S_ = z === sel;
+  const xs = z.v.map(p => p[0]), ys = z.v.map(p => p[1]);
+  const x0 = Math.min(...xs), y0 = Math.min(...ys), x1 = Math.max(x0 + 1e-3, ...xs), y1 = Math.max(y0 + 1e-3, ...ys);
+  z.q = [[x0, y0], [x1, y0], [x1, y1], [x0, y1]]; z.H = homog(z.q);
+  z.bb = [x0 * VW, y0 * VH, (x1 - x0) * VW, (y1 - y0) * VH];
+  z.sw = z.bb[2]; z.sh = z.bb[3];
+  const w = clamp(Math.round(z.sw / VZ), 40, 2400), h = clamp(Math.round(z.sh / VZ), 40, 2400);
+  if (z.w !== w || z.h !== h) {
+    z.w = w; z.h = h;
+    z.cv.width = Math.round(w * DPR); z.cv.height = Math.round(h * DPR);
+    z.cv.style.width = w + "px"; z.cv.style.height = h + "px";
+  }
+  if (GL) z.meshDirty = true; else z.cv.style.transform = matrix3d(w, h, px(z));
+  z.convex = true;
+  z.poly.setAttribute("points", P.map(fmt).join(" "));
+  z.poly.setAttribute("class", (S_ ? "zpoly is-sel" : "zpoly") + (z.hidden ? " is-hidden" : ""));
+  z.mesh.setAttribute("d", "");
+  smallHandles(z, Math.min(z.sw, z.sh) < 90);
+  const c = P.reduce((s, p) => [s[0] + p[0] / P.length, s[1] + p[1] / P.length], [0, 0]);
+  z.handles.forEach((hd, i) => {
+    const p = i < P.length ? P[i] : c;
+    hd.style.left = p[0] + "px"; hd.style.top = p[1] + "px";
+    hd.classList.toggle("sel", S_ && i === selCorner);
+  });
+  z.label.setAttribute("x", c[0]); z.label.setAttribute("y", c[1] + 40);
+  z.label.setAttribute("class", S_ ? "zlabel is-sel" : "zlabel"); z.label.textContent = zoneLabel(z) + (z.hidden ? " (masquée)" : "");
+  marksUI(z);
+}
 function layout(z) {
   if (z.kind === "cube") return layoutCube(z);
+  if (z.kind === "poly") return layoutPoly(z);
   const q = px(z);
   z.H = homog(z.q);
   const d = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);

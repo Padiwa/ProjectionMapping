@@ -35,6 +35,27 @@ function feather(g, w, h, f) {
   edge(0, 0, 0, d, 0, 0, w, d); edge(0, h, 0, h - d, 0, h - d, w, d);
   g.restore();
 }
+// Polygone : le contenu, dessiné dans la boîte englobante, est découpé par la forme, bords doux compris.
+// Le masque n'est refait que si la forme, la taille ou les bords doux changent.
+function polyMask(z, g) {
+  const cv = g.canvas, key = `${z.cv.width}x${z.cv.height}|${z.feather}|${VW}x${VH}|${z.v.map(p => p.join()).join(";")}`;
+  if (z.maskKey !== key) {
+    z.maskKey = key;
+    const m = z.maskCv || (z.maskCv = document.createElement("canvas")), W = z.cv.width, H = z.cv.height;
+    m.width = W; m.height = H;
+    const c = m.getContext("2d"), [bx, by, bw, bh] = z.bb, path = new Path2D();
+    z.v.forEach(([x, y], i) => path[i ? "lineTo" : "moveTo"]((x * VW - bx) * W / bw, (y * VH - by) * H / bh));
+    path.closePath();
+    c.fillStyle = "#fff"; c.fill(path);
+    const r = z.feather * Math.min(W, H);
+    if (r > .5) {   // bords doux : un trait flou retiré le long du contour, vers l'intérieur
+      c.globalCompositeOperation = "destination-out"; c.filter = `blur(${r / 3}px)`;
+      c.strokeStyle = "#000"; c.lineWidth = r * 1.4; c.lineJoin = "round"; c.stroke(path);
+    }
+  }
+  g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.globalCompositeOperation = "destination-in";
+  g.drawImage(z.maskCv, 0, 0, cv.width, cv.height); g.restore();
+}
 let last = performance.now();
 function frame(now) {
   // dt plafonné pour les animations ; real = temps réel (fondus, minuterie des scènes), même si la machine rame
@@ -49,19 +70,21 @@ function frame(now) {
     const g = z.g, w = z.w, h = z.h;
     g.setTransform(DPR, 0, 0, DPR, 0, 0);
     g.clearRect(0, 0, w, h);
-    if (grid) { if (!GL) z.cv.style.opacity = 1; drawGrid(g, w, h, z, z.t); continue; }
+    if (grid) { if (!GL) z.cv.style.opacity = 1; drawGrid(g, w, h, z, z.t); if (z.kind === "poly") polyMask(z, g); continue; }
     if (still) continue;
     for (const gh of z.ghosts) {
       gh.g.setTransform(DPR, 0, 0, DPR, 0, 0); gh.g.clearRect(0, 0, gh.w, gh.h);
       if (!paused) { gh.t += dt; gh.anim.update(dt, gh.w, gh.h, gh.t); }
       gh.anim.draw(gh.g, gh.w, gh.h, gh.t);
-      if (!GL) { feather(gh.g, gh.w, gh.h, z.feather); gh.cv.style.opacity = gh.a; }
+      if (z.kind === "poly") polyMask(z, gh.g); else if (!GL) feather(gh.g, gh.w, gh.h, z.feather);
+      if (!GL) gh.cv.style.opacity = gh.a;
     }
     if (!GL) z.cv.style.opacity = z.alpha;
     if (z.alpha <= 0) { z.anim.idle?.(); continue; }   // masquée : rien à calculer
     if (!paused) { z.t += dt; z.anim.update(dt, w, h, z.t); }
     z.anim.draw(g, w, h, z.t);
-    if (!GL) feather(g, w, h, z.feather);   // avec WebGL, les bords doux sont faits dans le shader
+    if (z.kind === "poly") polyMask(z, g);
+    else if (!GL) feather(g, w, h, z.feather);   // avec WebGL, les bords doux sont faits dans le shader
   }
   if (ROLE === "control") { sceneTick(real); diceTick(); }
   fg.setTransform(FXK, 0, 0, FXK, 0, 0);

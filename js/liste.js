@@ -40,7 +40,20 @@ function shapeUI() {   // un cube n'a ni grille, ni mode d'image, ni bords doux 
   $("cFit").title = fx ? "Les effets de volume sont toujours dessinés face par face." : cube
     ? "Vue du projecteur : l’animation passe d’une face à l’autre par toutes les arêtes. Patron : elle suit la perspective de chaque face ; à choisir pour une vidéo préparée en patron."
     : "Déformée : l’image épouse la forme (objet courbe, projecteur de biais). Découpée : l’image garde ses proportions, la forme la découpe.";
-  $("bFlat").parentElement.hidden = cube;
+  const poly = !!sel && sel.kind === "poly";
+  $("bFlat").parentElement.hidden = cube || poly;
+  $("cWarp").closest("label").hidden = cube || poly; $("cFit").closest("label").hidden = poly;   // polygone : ni grille, ni mode d'image
+  // sommets : un polygone en gagne ou en perd ; une zone à 4 coins devient polygone au premier ajouté
+  const canPoly = poly || (!!sel && sel.kind === "flat" && !sel.link && sel.warp.nx === 2 && sel.warp.ny === 2);
+  $("polyRow").hidden = !canPoly;
+  if (canPoly) {
+    const n = poly ? sel.v.length : 4;
+    $("polyNote").textContent = poly
+      ? `${n === 3 ? "Triangle" : "Polygone"} : ${n} sommets. Un nouveau sommet se place après le sommet choisi, sinon au milieu du plus long côté.`
+      : "Ajouter un sommet en fait un polygone : la forme découpe alors l’image, sans perspective.";
+    $("bVDel").hidden = !poly; $("bVDel").disabled = !poly || n <= 3;
+    $("bVAdd").disabled = poly && n >= POLY_MAX;
+  }
   $("cubeNote").hidden = !cube;
   $("splitRow").hidden = !cube;
   $("faceRow").hidden = !(sel && sel.link);
@@ -58,8 +71,9 @@ function zoneMeta(z) {
   if (meta) parts.push(meta(z));
   else if (z.name || z.kind === "cube") parts.push(NAMES[z.type].toLowerCase());
   if (z.kind === "cube") parts.unshift("cube");
+  else if (z.kind === "poly") parts.push(z.v.length === 3 ? "triangle" : `${z.v.length} sommets`);
   else parts.push(z.warp.nx > 2 ? `grille ${z.warp.nx} × ${z.warp.ny}` : "4 coins");
-  if (z.fit === "cut" && z.kind !== "cube") parts.push("découpée");
+  if (z.fit === "cut" && z.kind === "flat") parts.push("découpée");
   if (z.hidden) parts.unshift("masquée dans cette scène");
   const s = parts.join(", ");
   return s[0].toUpperCase() + s.slice(1);
@@ -70,7 +84,7 @@ function zoneMap(z) {   // où se trouve la zone sur le mur, à l'échelle de la
   const frame = document.createElementNS(SVGNS, "rect");
   frame.setAttribute("x", "0.5"); frame.setAttribute("y", "0.5"); frame.setAttribute("width", "39"); frame.setAttribute("height", String(h - 1));
   const quad = document.createElementNS(SVGNS, "polygon");
-  const pts = z.kind === "cube" ? [0, 2, 5, 6, 4, 1].map(k => z.v[k]) : z.q;
+  const pts = z.kind === "cube" ? [0, 2, 5, 6, 4, 1].map(k => z.v[k]) : ptsOf(z);
   quad.setAttribute("points", pts.map(([x, y]) => `${(clamp(x, 0, 1) * 40).toFixed(1)},${(clamp(y, 0, 1) * h).toFixed(1)}`).join(" "));
   svg.append(frame, quad);
   return svg;
@@ -282,16 +296,16 @@ function clampPan() {
 function zoomUI() { $("bZoomFit").textContent = Math.round(viewZoom * 100) + "\u202f%"; $("zoomRange").value = Math.round(viewZoom * 100); }
 // largeur d'une zone (cube séparé : les trois faces ensemble), en % de la largeur de la scène
 function zoneWidth(z) {
-  const xs = [z, ...linkedTo(z)].flatMap(o => (o.kind === "cube" ? o.v : o.q).map(p => p[0]));
+  const xs = [z, ...linkedTo(z)].flatMap(o => ptsOf(o).map(p => p[0]));
   return (Math.max(...xs) - Math.min(...xs)) * 100;
 }
 function scaleUI() { if (sel) { $("cScale").value = zoneWidth(sel).toFixed(1); syncOutputs(); } }
 // mise à l'échelle d'une zone (et des faces liées d'un cube séparé) autour de son centre
 function scaleZone(z, f) {
-  const grp = [z, ...linkedTo(z)], pts = grp.flatMap(o => o.kind === "cube" ? o.v : o.q);
+  const grp = [z, ...linkedTo(z)], pts = grp.flatMap(ptsOf);
   const c = [pts.reduce((s, p) => s + p[0], 0) / pts.length, pts.reduce((s, p) => s + p[1], 0) / pts.length];
   for (const o of grp) {
-    const P = o.kind === "cube" ? o.v : o.q;
+    const P = ptsOf(o);
     P.forEach((p, i) => { P[i] = [c[0] + (p[0] - c[0]) * f, c[1] + (p[1] - c[1]) * f]; });
     o.warp.d = o.warp.d.map(r => r.map(([dx, dy]) => [dx * f, dy * f]));
     layout(o);
@@ -362,13 +376,13 @@ addEventListener("keydown", e => {
     const st = e.shiftKey ? 10 : 1, dx = (k === "arrowleft" ? -st : k === "arrowright" ? st : 0) / VW, dy = (k === "arrowup" ? -st : k === "arrowdown" ? st : 0) / VH;
     if (selPt) { const D = sel.warp.d[selPt.j], p = D[selPt.i]; D[selPt.i] = [p[0] + dx, p[1] + dy]; }
     else {
-      const P = sel.kind === "cube" ? sel.v : sel.q, idx = selCorner >= 0 ? [selCorner] : P.map((_, i) => i);
+      const P = ptsOf(sel), idx = selCorner >= 0 ? [selCorner] : P.map((_, i) => i);
       idx.forEach(i => { P[i] = [P[i][0] + dx, P[i][1] + dy]; });
-      if (sel.kind !== "cube") {
+      if (sel.kind === "flat") {
         if (selCorner >= 0) linkSync(sel, selCorner);
         else for (const o of linkedTo(sel)) { o.q = o.q.map(([x, y]) => [x + dx, y + dy]); layout(o); }
       }
     }
     layout(sel); save();
-  } else if (k === "tab" && sel) { e.preventDefault(); selCorner = (selCorner + 1) % (sel.kind === "cube" ? 7 : 4); selPt = null; layoutAll(); }
+  } else if (k === "tab" && sel) { e.preventDefault(); selCorner = (selCorner + 1) % nCorners(sel); selPt = null; layoutAll(); }
 });

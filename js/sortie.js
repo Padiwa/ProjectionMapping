@@ -120,6 +120,7 @@ function applyState(m) {
       applyLook(z, { ...Object.fromEntries(LOOK_KEYS.map(k => [k, o[k]])), media: o.media ?? null, mname: o.mname || "", mfit: o.mfit || "cover", sound: !!o.sound, hidden: !!o.hidden }, fade);
       z.dice = sanitizeDice(o.dice);
       z.feather = o.feather; z.fit = o.fit || "warp"; z.name = o.name || ""; z.q = o.q.map(p => p.slice());
+      if (z.kind === "poly" && validPoly(o.v)) { const n = z.v.length; z.v = o.v.map(p => p.slice()); if (n !== z.v.length) buildHandles(z); }
       if (z.kind === "cube" && validCube(o)) { z.v = o.v.map(p => p.slice()); z.cmap = o.cmap === "net" ? "net" : "screen"; }
       const W = o.warp || flatWarp(2, 2), rebuild = W.nx !== z.warp.nx || W.ny !== z.warp.ny;
       z.warp = cloneWarp(W);

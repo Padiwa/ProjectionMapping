@@ -99,6 +99,13 @@ function edgePt(z, u) {
     const P = (elfCfg.edge === "bottom" ? [4, 6, 5] : [1, 0, 2]).map(k => [z.v[k][0] * VW, z.v[k][1] * VH]);
     at = t => { const s2 = clamp(t, 0, 1) * 2, i = Math.min(1, Math.floor(s2)), r = s2 - i; return [lerp(P[i][0], P[i + 1][0], r), lerp(P[i][1], P[i + 1][1], r)]; };
   }
+  else if (z.kind === "poly") {   // le côté le plus haut (ou le plus bas) parmi les côtés pas trop pentus
+    const P = z.v.map(([x, y]) => [x * VW, y * VH]), E = P.map((p, k) => [p, P[(k + 1) % P.length]]);
+    const flatE = E.filter(([a, b]) => Math.abs(b[0] - a[0]) > Math.abs(b[1] - a[1])), my = ([a, b]) => (a[1] + b[1]) / 2;
+    const [a, b] = (flatE.length ? flatE : E).reduce((s, e) => (elfCfg.edge === "bottom" ? my(e) > my(s) : my(e) < my(s)) ? e : s);
+    const [l, r] = a[0] <= b[0] ? [a, b] : [b, a];
+    at = t => [lerp(l[0], r[0], t), lerp(l[1], r[1], t)];
+  }
   else { const v = elfCfg.edge === "bottom" ? 1 : 0; at = t => warpPx(z, t, v); }
   const p = at(u), e1 = at(clamp(u - .01, 0, 1)), e2 = at(clamp(u + .01, 0, 1)), a = at(0), b = at(1);
   let ang = Math.atan2(e2[1] - e1[1], e2[0] - e1[0]);
