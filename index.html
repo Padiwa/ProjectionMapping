@@ -151,6 +151,11 @@
             </div>
             <label class="field"><span>Axe</span><select id="solAxis"></select></label>
             <label class="field"><span>Aspect</span><select id="solLook"></select></label>
+            <div id="solFaces" class="stack" hidden>
+              <p class="note note--wrap">Contenu de chaque face : une teinte unie, une animation ou un shader. Les teintes et la vitesse de la zone s’y appliquent.</p>
+              <label class="field"><span>Toutes</span><select id="solAll"></select></label>
+              <div id="solFaceList" class="stack"></div>
+            </div>
             <label class="field field--range" title="Vu de face (0°), d'un peu au-dessus, ou d'en dessous"><span>Inclinaison</span><input id="solTilt" type="range" min="-60" max="60" step="1"><output data-out="solTilt" data-fmt="deg"></output></label>
             <label class="field field--range" title="Avance de cet objet sur les autres : pour les faire tourner en cascade"><span>Décalage</span><input id="solPhase" type="range" min="0" max="360" step="5"><output data-out="solPhase" data-fmt="deg"></output></label>
             <p class="note note--wrap">Tous les objets 3D tournent sur la même horloge : à vitesse égale, ils restent synchronisés, sur l’aperçu comme au projecteur. Le décalage les fait tourner en cascade. Teintes : 1 les faces, 2 les arêtes, 3 la lumière.</p>

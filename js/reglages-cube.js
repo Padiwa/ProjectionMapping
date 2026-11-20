@@ -93,6 +93,17 @@ async function useModel(z, f) {   // depuis « Charger un modèle… » ou un fi
 }
 
 /* ---------------- Zone Objet 3D : forme, axe, aspect, inclinaison, décalage ---------------- */
+// le choix d'une face : teinte unie, animations, shaders
+function faceSelect() {
+  const se = document.createElement("select");
+  se.append(new Option("Teinte unie", ""));
+  const ga = document.createElement("optgroup"); ga.label = "Animations";
+  FACE_ANIMS.forEach(k => ga.append(new Option(NAMES[k], k)));
+  const gs = document.createElement("optgroup"); gs.label = "Shaders";
+  Object.entries(SHADERS).forEach(([k, v]) => gs.append(new Option(v.name, "sh:" + k)));
+  se.append(ga, gs);
+  return se;
+}
 function solidUI() {
   const on = !!sel && sel.type === "solid";
   $("solidCtl").hidden = !on;
@@ -102,6 +113,20 @@ function solidUI() {
   $("solLook").disabled = model; $("solLook").title = model ? "Un modèle garde ses propres matières." : "";
   $("solTilt").value = s.tilt; $("solPhase").value = s.phase;
   $("solModelRow").hidden = !model;
+  // une ligne par face (les solides à faces planes, hors « Arêtes seules »)
+  const names = faceNames(s.shape), faced = names.length > 0 && s.look !== "wire";
+  $("solFaces").hidden = !faced;
+  if (faced) {
+    const rows = names.map((nm, i) => {
+      const l = document.createElement("label"); l.className = "field";
+      const sp = document.createElement("span"); sp.textContent = nm;
+      const se = faceSelect(); se.value = s.faces[i] || ""; se.dataset.face = i;
+      l.append(sp, se); return l;
+    });
+    $("solFaceList").replaceChildren(...rows);
+    const all = names.map((_, i) => s.faces[i] || "");
+    $("solAll").value = all.every(c => c === all[0]) ? all[0] : "*";
+  }
   $("solName").textContent = sel.media ? "Modèle : " + (sel.mname || "?") : "Aucun modèle choisi";
   syncOutputs();
 }
@@ -109,12 +134,19 @@ if (ROLE === "control") {
   const fill = (id, o) => $(id).replaceChildren(...Object.entries(o).map(([k, v]) => new Option(v, k)));
   fill("solShape", SOLID_SHAPES); fill("solAxis", SOLID_AXES); fill("solLook", SOLID_LOOKS);
   const set = (k, v) => { if (sel && sel.type === "solid") { sel.solid = { ...sanitizeSolid(sel.solid), [k]: v }; save(); } };
+  { const all = faceSelect(); all.id = "solAll"; all.prepend(new Option("Différentes", "*")); $("solAll").replaceWith(all); }
+  const setFaces = f => { if (sel && sel.type === "solid") { sel.solid = { ...sanitizeSolid(sel.solid), faces: f }; save(); solidUI(); } };
+  $("solAll").onchange = e => { if (e.target.value !== "*" && sel) setFaces(faceNames(sel.solid.shape).map(() => e.target.value)); };
+  $("solFaceList").onchange = e => {
+    const i = +e.target.dataset.face; if (!sel || !Number.isInteger(i)) return;
+    const f = faceNames(sel.solid.shape).map((_, k) => sel.solid.faces[k] || ""); f[i] = e.target.value; setFaces(f);
+  };
   $("solShape").onchange = e => {
     set("shape", e.target.value); solidUI(); renderZoneList();
     if (e.target.value === "model" && sel && !sel.media) { pickFor = sel; $("fModel").click(); }
   };
   $("solAxis").onchange = e => set("axis", e.target.value);
-  $("solLook").onchange = e => set("look", e.target.value);
+  $("solLook").onchange = e => { set("look", e.target.value); solidUI(); };
   $("solTilt").addEventListener("input", e => set("tilt", +e.target.value));
   $("solPhase").addEventListener("input", e => set("phase", +e.target.value));
   $("bSolModel").onclick = () => { if (sel) { pickFor = sel; $("fModel").click(); } };

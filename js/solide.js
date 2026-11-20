@@ -10,11 +10,50 @@ const SOLID_AXES = { y: "Vertical (toupie)", x: "Horizontal (bascule)", diag: "D
 const SOLID_LOOKS = { solid: "Faces", edges: "Faces et arêtes", wire: "Arêtes seules" };
 // teintes : 1 les faces, 2 les arêtes, 3 la lumière
 const SOLID_PAL = { nature: ["#d98b4a", "#fff1d6", "#ffe0b0"], neon: ["#2b1d6b", "#29f0ff", "#ff3fd0"], mono: ["#9a9a9a", "#ffffff", "#ffffff"] };
-const SOLID_DEF = { shape: "cube", axis: "y", look: "edges", phase: 0, tilt: 20 };
+const SOLID_DEF = { shape: "cube", axis: "y", look: "edges", phase: 0, tilt: 20, faces: [] };
+// Contenu de chaque face : "" teinte unie, une animation, ou "sh:<id>" un shader de la bibliothèque.
+// Les faces sont numérotées dans l'ordre où Three.js les construit ; le cube, la pyramide et le prisme ont des noms.
+const SOLID_FACES = { cube: ["Droite", "Gauche", "Dessus", "Dessous", "Devant", "Derrière"], pyramid: ["Côté 1", "Côté 2", "Côté 3", "Côté 4", "Base"],
+  prism: ["Côté 1", "Côté 2", "Côté 3", "Dessus", "Dessous"], octa: 8, dodeca: 12, ico: 20 };
+const faceNames = shape => { const f = SOLID_FACES[shape]; return !f ? [] : Array.isArray(f) ? f : Array.from({ length: f }, (_, i) => `Face ${i + 1}`); };
+const FACE_ANIMS = ["birds", "fish", "flowers", "butterflies", "jelly", "fireflies", "petals", "tree", "solar"];
+const validFace = c => c === "" || FACE_ANIMS.includes(c) || (typeof c === "string" && c.startsWith("sh:") && !!SHADERS[c.slice(3)]);
 function sanitizeSolid(o) {
   const d = o && typeof o === "object" ? o : {};
   return { shape: SOLID_SHAPES[d.shape] ? d.shape : "cube", axis: SOLID_AXES[d.axis] ? d.axis : "y", look: SOLID_LOOKS[d.look] ? d.look : "edges",
-    phase: num(d.phase, 0, 0, 360), tilt: num(d.tilt, 20, -60, 60) };
+    phase: num(d.phase, 0, 0, 360), tilt: num(d.tilt, 20, -60, 60),
+    faces: Array.isArray(d.faces) ? d.faces.slice(0, 20).map(c => (validFace(c) ? c : "")) : [] };
+}
+// Découpe un solide en faces planes : un groupe par face (une matière chacune) et des coordonnées d'image
+// à plat sur chaque face, centrées, carrées, le haut vers le haut quand la face est debout.
+function facetize(geo) {
+  const T = THREE, src = geo.index ? geo.toNonIndexed() : geo, P = src.attributes.position, faces = [];
+  const a = new T.Vector3(), b = new T.Vector3(), c = new T.Vector3(), n = new T.Vector3();
+  for (let i = 0; i < P.count; i += 3) {
+    a.fromBufferAttribute(P, i); b.fromBufferAttribute(P, i + 1); c.fromBufferAttribute(P, i + 2);
+    n.subVectors(c, b).cross(new T.Vector3().subVectors(a, b));
+    if (n.length() < 1e-9) continue;   // triangle plat (pointe d'une pyramide)
+    n.normalize();
+    const d = n.dot(a);
+    let f = faces.find(f => f.n.dot(n) > .999 && Math.abs(f.d - d) < 1e-3);
+    if (!f) faces.push(f = { n: n.clone(), d, pts: [] });
+    f.pts.push(a.clone(), b.clone(), c.clone());
+  }
+  const pos = [], nor = [], uv = [], out = new T.BufferGeometry();
+  faces.forEach((f, fi) => {
+    const up = Math.abs(f.n.y) < .9 ? new T.Vector3(0, 1, 0) : new T.Vector3(0, 0, -1);
+    const right = new T.Vector3().crossVectors(up, f.n).normalize(), upv = new T.Vector3().crossVectors(f.n, right);
+    const ctr = f.pts.reduce((s, p) => s.add(p), new T.Vector3()).multiplyScalar(1 / f.pts.length);
+    const U = f.pts.map(p => [p.clone().sub(ctr).dot(right), p.clone().sub(ctr).dot(upv)]);
+    const s = Math.max(1e-6, ...U.map(([u, v]) => Math.max(Math.abs(u), Math.abs(v))));
+    out.addGroup(pos.length / 3, f.pts.length, fi);
+    f.pts.forEach((p, k) => { pos.push(p.x, p.y, p.z); nor.push(f.n.x, f.n.y, f.n.z); uv.push(.5 + U[k][0] / (2 * s), .5 + U[k][1] / (2 * s)); });
+  });
+  out.setAttribute("position", new T.Float32BufferAttribute(pos, 3));
+  out.setAttribute("normal", new T.Float32BufferAttribute(nor, 3));
+  out.setAttribute("uv", new T.Float32BufferAttribute(uv, 2));
+  if (src !== geo) src.dispose();
+  return { geo: out, count: faces.length };
 }
 // L'horloge commune : les secondes de l'ordinateur plus un décalage, arrêtée pendant la pause.
 // Le décalage vient de la fenêtre de contrôle (il ne change qu'à la reprise) : le projecteur reste en phase.
@@ -30,7 +69,10 @@ const solidCols = z => (z.pal === "custom" && validCols(z.cols) ? z.cols : SOLID
 
 class Solid3D {
   constructor(z) { this.z = z; this.state = "ready"; this.src = undefined; this.key = ""; }
-  update(dt) { if (this.mixer) this.mixer.update(dt * this.z.speed); }
+  update(dt) {
+    if (this.mixer) this.mixer.update(dt * this.z.speed);
+    for (const f of this.faceAnims || []) { f.t += dt; f.anim.update(dt, f.S, f.S, f.t); }
+  }
   build() {
     const T = THREE, sc = this.scene = new T.Scene();
     this.cam = new T.PerspectiveCamera(30, 1, .1, 50);
@@ -55,11 +97,27 @@ class Solid3D {
     }
   }
   // l'objet : les faces, et les arêtes en fins tubes (une ligne WebGL ne fait qu'un pixel, trop fin au projecteur)
-  setShape(shape, look) {
-    const T = THREE;
+  setShape(shape, look, faces) {
+    const T = THREE, z = this.z;
     this.clear();
     const geo = this.geometry(shape), grp = new T.Group();
-    if (look !== "wire") grp.add(new T.Mesh(geo, this.faceMat));
+    if (look !== "wire" && faces.some(Boolean) && SOLID_FACES[shape]) {
+      // une animation par face : chacune dessine dans sa propre image, plaquée sur la face (et lumineuse d'elle-même)
+      const { geo: fg, count } = facetize(geo), S = count > 8 ? 160 : 256;
+      this.faceAnims = [];
+      const mats = Array.from({ length: count }, (_, i) => {
+        const c = faces[i] || "";
+        if (!c) return this.faceMat;
+        const fz = { type: c.startsWith("sh:") ? "shader" : c, pal: z.pal === "custom" && !c.startsWith("sh:") ? "nature" : z.pal, cols: z.cols,
+          dens: z.dens, speed: z.speed, size: z.size, shader: c.startsWith("sh:") ? shaderOf(c.slice(3)) : null };
+        const cv = document.createElement("canvas"); cv.width = cv.height = S;
+        const tex = new T.CanvasTexture(cv); tex.encoding = T.sRGBEncoding;
+        this.faceAnims.push({ fz, anim: new ANIMS[fz.type](fz), cv, g: cv.getContext("2d"), tex, S, t: 0 });
+        return new T.MeshStandardMaterial({ map: tex, emissiveMap: tex, emissive: 0xffffff, emissiveIntensity: .6, roughness: .6, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
+      });
+      grp.add(new T.Mesh(fg, mats));
+    }
+    else if (look !== "wire") grp.add(new T.Mesh(geo, this.faceMat));
     if (look !== "solid") {
       const eg = new T.EdgesGeometry(geo, shape === "torus" ? 10 : 25), e = eg.attributes.position, r = shape === "torus" ? .014 : .022;
       for (let i = 0; i < e.count; i += 2) {
@@ -75,7 +133,7 @@ class Solid3D {
       }
       eg.dispose();
     }
-    if (look === "wire") geo.dispose();
+    if (look === "wire" || this.faceAnims) geo.dispose();
     this.obj = grp; this.spin.add(grp); this.state = "ready";
   }
   setModel(gltf) {
@@ -95,9 +153,11 @@ class Solid3D {
   }
   clear() {
     this.mixer = null; this.clips = [];
+    for (const f of this.faceAnims || []) { f.anim.dispose?.(); f.tex.dispose(); }
+    this.faceAnims = null;
     if (!this.obj) return;
     this.spin.remove(this.obj);
-    this.obj.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material && o.material !== this.faceMat && o.material !== this.edgeMat) [].concat(o.material).forEach(m => m.dispose()); });
+    this.obj.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material) [].concat(o.material).forEach(m => { if (m !== this.faceMat && m !== this.edgeMat) m.dispose(); }); });
     this.obj = null;
   }
   dispose() { if (this.scene) { this.clear(); this.faceMat.dispose(); this.edgeMat.dispose(); this.scene = null; } }
@@ -119,8 +179,9 @@ class Solid3D {
     if (!this.scene) this.build();
     const z = this.z, s = z.solid || SOLID_DEF, T = THREE;
     // forme : refaite seulement quand elle change ; un modèle se recharge quand le fichier change
-    const key = s.shape === "model" ? "model|" + z.media : s.shape + "|" + s.look;
-    if (key !== this.key) { this.key = key; if (s.shape === "model") this.load(); else { this.src = undefined; this.setShape(s.shape, s.look); } }
+    const faces = s.faces || [];
+    const key = s.shape === "model" ? "model|" + z.media : [s.shape, s.look, z.pal, z.pal === "custom" ? z.cols : "", ...faces].join("|");
+    if (key !== this.key) { this.key = key; if (s.shape === "model") this.load(); else { this.src = undefined; this.setShape(s.shape, s.look, faces); } }
     if (s.shape === "model" && this.state === "loading" && ROLE === "output" && this.src) {
       if (MEDIA.has(this.src)) this.load();
       else if (Date.now() - this.asked > 3000) { this.asked = Date.now(); send({ type: "needMedia", id: this.src }); }
@@ -131,6 +192,14 @@ class Solid3D {
       return;
     }
     const cols = solidCols(z);
+    for (const f of this.faceAnims || []) {   // les faces animées : fond sombre de la teinte des faces, puis l'animation
+      Object.assign(f.fz, { dens: z.dens, speed: z.speed, size: z.size });
+      f.g.setTransform(1, 0, 0, 1, 0, 0); f.g.globalAlpha = 1; f.g.globalCompositeOperation = "source-over";
+      f.g.fillStyle = "#000"; f.g.fillRect(0, 0, f.S, f.S);
+      f.g.globalAlpha = .3; f.g.fillStyle = cols[0]; f.g.fillRect(0, 0, f.S, f.S); f.g.globalAlpha = 1;
+      f.anim.draw(f.g, f.S, f.S, f.t);
+      f.tex.needsUpdate = true;
+    }
     this.faceMat.color.set(cols[0]); this.edgeMat.color.set(cols[1]);
     this.key1.color.set(cols[2]); this.fill.color.set(cols[2]);
     // la rotation : l'horloge commune × la vitesse de la zone, plus le décalage
