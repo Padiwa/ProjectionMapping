@@ -33,9 +33,9 @@ function saveScenes() {
 }
 
 /* --- contenu d'une zone et fondu enchaîné --- */
-const LOOK_KEYS = ["type", "pal", "dens", "speed", "size", "media", "mname", "mfit", "sound", "hidden", "shader", "cols", "s3d"];
+const LOOK_KEYS = ["type", "pal", "dens", "speed", "size", "media", "mname", "mfit", "sound", "hidden", "shader", "cols", "s3d", "solid"];
 // copie profonde du shader : modifier ses réglages dans une scène ne touche pas les autres
-const lookOf = z => Object.fromEntries(LOOK_KEYS.map(k => [k, (k === "shader" || k === "s3d") && z[k] ? JSON.parse(JSON.stringify(z[k])) : z[k]]));
+const lookOf = z => Object.fromEntries(LOOK_KEYS.map(k => [k, (k === "shader" || k === "s3d" || k === "solid") && z[k] ? JSON.parse(JSON.stringify(z[k])) : z[k]]));
 function sanitizeLooks(L) {
   const out = {};
   if (L && typeof L === "object") for (const [id, v] of Object.entries(L))

@@ -63,7 +63,7 @@ function select(z) {
     $("cWarp").value = z.warp.nx; $("zName").value = z.name;
     press($("zHide"), z.hidden); $("zHide").textContent = z.hidden ? "Masquée dans cette scène" : "Masquer dans cette scène";
   }
-  mediaUI(); shapeUI(); shaderUI(); s3dUI(); diceUI(); colorsUI(); if (z) scaleUI(); syncOutputs(); renderZoneList();
+  mediaUI(); shapeUI(); shaderUI(); s3dUI(); solidUI(); diceUI(); colorsUI(); if (z) scaleUI(); syncOutputs(); renderZoneList();
   layoutAll();
 }
 document.querySelectorAll("[data-add]").forEach(b => b.onclick = () => {
@@ -81,7 +81,7 @@ ctl.type.onchange = () => {
   if (!sel) return;
   if (ctl.type.value === "shader") ensureShader(sel);
   if (sel.pal === "custom" && !supportsCustom(ctl.type.value)) { sel.pal = "nature"; ctl.pal.value = "nature"; }
-  setType(sel, ctl.type.value); layout(sel); mediaUI(); shapeUI(); shaderUI(); s3dUI(); diceUI(); colorsUI(); save();
+  setType(sel, ctl.type.value); layout(sel); mediaUI(); shapeUI(); shaderUI(); s3dUI(); solidUI(); diceUI(); colorsUI(); save();
 };
 /* --- zone Média --- */
 let pickFor = null;

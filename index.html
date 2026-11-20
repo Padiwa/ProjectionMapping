@@ -75,6 +75,7 @@
         <hr class="menu__sep">
         <button class="menu__item" type="button" data-add="media">Média : vidéo, image ou caméra</button>
         <button class="menu__item" type="button" data-add="shader">Shader : code GLSL</button>
+        <button class="menu__item" type="button" data-add="solid">Objet 3D qui tourne sur lui-même</button>
         <hr class="menu__sep">
         <button class="menu__item" type="button" data-add="triangle">Triangle : ajoute des sommets ensuite</button>
         <button class="menu__item" type="button" data-add="cube">Cube : trois faces liées</button>
@@ -128,7 +129,7 @@
           <legend id="lgContent">Contenu</legend>
           <button id="zHide" class="btn btn--wide" type="button" aria-pressed="false" title="La zone garde sa place mais ne projette rien dans cette scène">Masquer dans cette scène</button>
           <label class="field"><span>Animation</span>
-            <select id="cType"><option value="birds">Oiseaux</option><option value="fish">Poissons</option><option value="flowers">Fleurs</option><option value="butterflies">Papillons</option><option value="jelly">Méduses</option><option value="fireflies">Lucioles</option><option value="petals">Pluie de pétales</option><option value="tree">Sapin illuminé</option><option value="solar">Système solaire</option><option value="media">Média</option><option value="shader">Shader</option><optgroup id="cubeOpts" label="Effets de volume"><option value="cubeEdges" data-cube>Arêtes lumineuses</option><option value="cubeLight" data-cube>Lumière tournante</option><option value="cubeSeq" data-cube>Faces en séquence</option><option value="cubeWire" data-cube>Fil de fer</option><option value="cubeFlip" data-cube>Faces qui pivotent</option><option value="dice" data-cube>Dé</option><option value="scene3d" data-cube>Scène 3D (objet dans le cube)</option></optgroup></select></label>
+            <select id="cType"><option value="birds">Oiseaux</option><option value="fish">Poissons</option><option value="flowers">Fleurs</option><option value="butterflies">Papillons</option><option value="jelly">Méduses</option><option value="fireflies">Lucioles</option><option value="petals">Pluie de pétales</option><option value="tree">Sapin illuminé</option><option value="solar">Système solaire</option><option value="media">Média</option><option value="shader">Shader</option><option value="solid">Objet 3D qui tourne</option><optgroup id="cubeOpts" label="Effets de volume"><option value="cubeEdges" data-cube>Arêtes lumineuses</option><option value="cubeLight" data-cube>Lumière tournante</option><option value="cubeSeq" data-cube>Faces en séquence</option><option value="cubeWire" data-cube>Fil de fer</option><option value="cubeFlip" data-cube>Faces qui pivotent</option><option value="dice" data-cube>Dé</option><option value="scene3d" data-cube>Scène 3D (objet dans le cube)</option></optgroup></select></label>
           <div id="mediaCtl" class="media">
             <div class="duo"><button id="bPick" class="btn" type="button">Choisir un fichier…</button><button id="bCam" class="btn" type="button" aria-pressed="false">Caméra</button></div>
             <p id="mName" class="note"></p>
@@ -142,10 +143,22 @@
             <label class="field"><span>Lancer seul</span><select id="diceAuto"><option value="0">Non</option><option value="5">Toutes les 5 s</option><option value="10">Toutes les 10 s</option><option value="20">Toutes les 20 s</option><option value="60">Toutes les minutes</option></select></label>
             <p class="note">Touche D : lance tous les dés, aussi depuis la fenêtre projecteur. Teintes : 1 la face, 2 les points, 3 les arêtes.</p>
           </div>
+          <div id="solidCtl" class="media" hidden>
+            <label class="field"><span>Forme</span><select id="solShape"></select></label>
+            <div id="solModelRow" class="stack" hidden>
+              <button id="bSolModel" class="btn" type="button" title="Un fichier .glb ou .gltf tout-en-un ; tu peux aussi le glisser sur cette fenêtre">Charger un modèle…</button>
+              <p id="solName" class="note"></p>
+            </div>
+            <label class="field"><span>Axe</span><select id="solAxis"></select></label>
+            <label class="field"><span>Aspect</span><select id="solLook"></select></label>
+            <label class="field field--range" title="Vu de face (0°), d'un peu au-dessus, ou d'en dessous"><span>Inclinaison</span><input id="solTilt" type="range" min="-60" max="60" step="1"><output data-out="solTilt" data-fmt="deg"></output></label>
+            <label class="field field--range" title="Avance de cet objet sur les autres : pour les faire tourner en cascade"><span>Décalage</span><input id="solPhase" type="range" min="0" max="360" step="5"><output data-out="solPhase" data-fmt="deg"></output></label>
+            <p class="note note--wrap">Tous les objets 3D tournent sur la même horloge : à vitesse égale, ils restent synchronisés, sur l’aperçu comme au projecteur. Le décalage les fait tourner en cascade. Teintes : 1 les faces, 2 les arêtes, 3 la lumière.</p>
+          </div>
           <div id="s3dCtl" class="media" hidden>
             <div class="duo"><button id="bModel" class="btn" type="button" title="Un fichier .glb ou .gltf tout-en-un (modèle 3D avec ses animations)">Charger un modèle…</button><button id="bModelDemo" class="btn" type="button">Démonstration</button></div>
             <p id="s3dName" class="note"></p>
-            <p class="note">Ou glisse le fichier sur cette fenêtre : le projecteur reste en plein écran.</p>
+            <p class="note note--wrap">Ou glisse le fichier sur cette fenêtre : le projecteur reste en plein écran.</p>
             <label class="field"><span>Animation</span><select id="s3dClip"></select></label>
             <label class="field field--range"><span>Rotation</span><input id="s3dRot" type="range" min="0" max="360" step="1"><output data-out="s3dRot" data-fmt="deg"></output></label>
             <button id="s3dSpin" class="btn" type="button" aria-pressed="true">Tourne sur lui-même</button>
@@ -315,6 +328,7 @@
 <script src="js/cube.js"></script>
 <script src="js/shaders.js"></script>
 <script src="js/scene3d.js"></script>
+<script src="js/solide.js"></script>
 <script src="js/types.js"></script>
 <script src="js/zones.js"></script>
 <script src="js/panneau.js"></script>

@@ -53,7 +53,7 @@ function fitStage() {
 fitStage();
 const KEY = "mapping-vivant-v1";
 // Propriétés d'une zone qui sont sauvegardées, exportées, dupliquées et envoyées à la sortie
-const ZKEYS = ["type", "pal", "dens", "speed", "size", "feather", "fit", "q", "warp", "media", "mname", "mfit", "sound", "name", "hidden", "looks", "kind", "v", "shader", "cmap", "cols", "link", "s3d", "dice"];
+const ZKEYS = ["type", "pal", "dens", "speed", "size", "feather", "fit", "q", "warp", "media", "mname", "mfit", "sound", "name", "hidden", "looks", "kind", "v", "shader", "cmap", "cols", "link", "s3d", "dice", "solid"];
 const zoneData = z => Object.fromEntries(ZKEYS.map(k => [k, z[k]]));
 const isPt = p => Array.isArray(p) && p.length === 2 && p.every(Number.isFinite);
 const validWarp = w => !!w && Number.isInteger(w.nx) && Number.isInteger(w.ny) && w.nx >= 2 && w.nx <= 6 && w.ny >= 2 && w.ny <= 6 &&
@@ -256,6 +256,7 @@ function makeZone(o) {
     : null;
   if (z.type === "shader") ensureShader(z);
   z.s3d = sanitizeS3d(o.s3d);
+  z.solid = sanitizeSolid(o.solid);
   z.dice = sanitizeDice(o.dice);
   if (typeof z.media !== "string") z.media = null;
   z.mname = String(z.mname || ""); z.sound = !!z.sound; z.name = String(z.name || "").slice(0, 40);

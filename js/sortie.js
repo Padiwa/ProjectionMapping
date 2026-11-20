@@ -52,7 +52,7 @@ function snapshot() {
     perches: perches.map(p => ({ a: p.a, b: p.b })), selPerch: perches.indexOf(selPerch),
     elf: { on: elfCfg.on, edge: elfCfg.edge, size: elfCfg.size, energy: elfCfg.energy },
     grid, paused, show: outShow,
-    scene: curScene, fade: sceneFade
+    scene: curScene, fade: sceneFade, spin: spinOff
   };
 }
 function syncOut() {   // appelé à chaque image : n'envoie que si quelque chose a changé
@@ -138,6 +138,7 @@ function applyState(m) {
   m.perches.forEach((p, i) => { if (perches[i]) { perches[i].a = p.a.slice(); perches[i].b = p.b.slice(); } else makePerch(p.a, p.b); });
   selPerch = perches[m.selPerch] || null;
   Object.assign(elfCfg, m.elf);
+  if (Number.isFinite(m.spin)) spinOff = m.spin;   // horloge des objets 3D : celle du contrôle
   grid = m.grid; paused = m.paused; setShow(m.show, true);   // layoutAll plus bas recalcule les cubes
   layoutAll(); layoutPerches();
   if (!gotState) { gotState = true; toast("Double-clic ou F : plein écran"); }

@@ -75,7 +75,7 @@ if (ROLE === "control") {
     e.preventDefault();
     if (!sel) { toast("Choisis d'abord une zone, puis dépose le fichier"); return; }
     if (/\.(glb|gltf)$/i.test(f.name)) {
-      if (sel.type !== "scene3d") { toast("Un modèle 3D va dans une zone « Scène 3D »"); return; }
+      if (sel.type !== "scene3d" && sel.type !== "solid") { toast("Un modèle 3D va dans une zone « Objet 3D » ou « Scène 3D »"); return; }
       useModel(sel, f);
     } else useMedia(sel, f);
   });
@@ -86,7 +86,36 @@ async function useModel(z, f) {   // depuis « Charger un modèle… » ou un fi
   const id = "m" + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
   const kept = await mediaPut({ id, name: f.name, type: /\.gltf$/i.test(f.name) ? "model/gltf+json" : "model/gltf-binary", blob: f });
   z.media = id; z.mname = f.name; z.s3d = { ...sanitizeS3d(z.s3d), clip: -1 };
-  if (z === sel) s3dUI();
+  if (z.type === "solid") z.solid = { ...sanitizeSolid(z.solid), shape: "model" };
+  if (z === sel) { s3dUI(); solidUI(); }
   save();
   if (!kept) toast("Modèle chargé, mais il ne sera pas mémorisé dans ce navigateur");
+}
+
+/* ---------------- Zone Objet 3D : forme, axe, aspect, inclinaison, décalage ---------------- */
+function solidUI() {
+  const on = !!sel && sel.type === "solid";
+  $("solidCtl").hidden = !on;
+  if (!on) return;
+  const s = sel.solid = sanitizeSolid(sel.solid), model = s.shape === "model";
+  $("solShape").value = s.shape; $("solAxis").value = s.axis; $("solLook").value = s.look;
+  $("solLook").disabled = model; $("solLook").title = model ? "Un modèle garde ses propres matières." : "";
+  $("solTilt").value = s.tilt; $("solPhase").value = s.phase;
+  $("solModelRow").hidden = !model;
+  $("solName").textContent = sel.media ? "Modèle : " + (sel.mname || "?") : "Aucun modèle choisi";
+  syncOutputs();
+}
+if (ROLE === "control") {
+  const fill = (id, o) => $(id).replaceChildren(...Object.entries(o).map(([k, v]) => new Option(v, k)));
+  fill("solShape", SOLID_SHAPES); fill("solAxis", SOLID_AXES); fill("solLook", SOLID_LOOKS);
+  const set = (k, v) => { if (sel && sel.type === "solid") { sel.solid = { ...sanitizeSolid(sel.solid), [k]: v }; save(); } };
+  $("solShape").onchange = e => {
+    set("shape", e.target.value); solidUI(); renderZoneList();
+    if (e.target.value === "model" && sel && !sel.media) { pickFor = sel; $("fModel").click(); }
+  };
+  $("solAxis").onchange = e => set("axis", e.target.value);
+  $("solLook").onchange = e => set("look", e.target.value);
+  $("solTilt").addEventListener("input", e => set("tilt", +e.target.value));
+  $("solPhase").addEventListener("input", e => set("phase", +e.target.value));
+  $("bSolModel").onclick = () => { if (sel) { pickFor = sel; $("fModel").click(); } };
 }

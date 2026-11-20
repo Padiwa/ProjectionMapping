@@ -62,6 +62,7 @@ function frame(now) {
   const real = Math.min(1, (now - last) / 1000), dt = Math.min(.05, real); last = now;
   const still = ROLE === "control" && linked && !preview;   // aperçu coupé : seuls les contours restent
   const rate = sceneFade > 0 ? real / sceneFade : 1;
+  spinTick();   // l'horloge commune des objets 3D
   for (const z of zones) {
     // fondus : la zone va vers 1 (0 si masquée), les animations sortantes s'effacent
     const target = z.hidden ? 0 : 1;

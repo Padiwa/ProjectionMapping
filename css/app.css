@@ -293,6 +293,7 @@ body.show .cal-exit { display: none; }
 #shCode:focus-visible { outline-color: var(--color-focus); }
 .dlg__err { min-height: 1lh; color: var(--color-error); font: var(--text-xs)/1.45 var(--font-mono); white-space: pre-wrap; }
 .media .note { margin-top: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.media .note.note--wrap { white-space: normal; }   /* les explications, elles, vont à la ligne */
 
 /* Lutin et raccourcis */
 .tp h3, .dlg__help h3 { margin: var(--space-lg) 0 var(--space-2xs); font-size: var(--text-sm); font-weight: 650; }

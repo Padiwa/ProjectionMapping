@@ -6,7 +6,7 @@ export default async t => {
   const typeBtn = p.locator("#cType").locator("xpath=preceding-sibling::button[1]");
   t.ok((await typeBtn.textContent()).trim() === await p.$eval("#cType", s => s.selectedOptions[0].textContent), `bouton Animation : « ${(await typeBtn.textContent()).trim()} »`);
   await typeBtn.click(); await p.waitForTimeout(200);
-  t.ok(await p.locator("#pickPop .pickpop__opt").count() === 11, "menu Animation : 11 choix pour une zone plate");
+  t.ok(await p.locator("#pickPop .pickpop__opt").count() === 12, "menu Animation : 12 choix pour une zone plate");
   await p.locator("#pickPop .pickpop__opt", { hasText: "Shader" }).click(); await p.waitForTimeout(300);
   t.ok(await p.inputValue("#cType") === "shader" && !(await p.isHidden("#shaderCtl")), "choisir dans le menu change l'animation");
   const shBtn = p.locator("#shPreset").locator("xpath=preceding-sibling::button[1]");

@@ -30,6 +30,8 @@ const TYPES = {
     meta: z => (z.dice.at && Date.now() - z.dice.at < diceDur(z) ? "dé qui roule" : "dé : " + z.dice.vals.join(" · ")) },
   shader: { cls: Shader, name: "Shader", pal: SH_PAL,
     meta: z => "shader " + (SHADERS[z.shader && z.shader.id] ? SHADERS[z.shader.id].name.toLowerCase() : "personnalisé") },
+  solid: { cls: Solid3D, name: "Objet 3D", pal: SOLID_PAL, noDens: true,
+    meta: z => "objet 3D : " + (z.solid.shape === "model" ? z.mname || "modèle" : SOLID_SHAPES[z.solid.shape].toLowerCase()) },
   scene3d: { cls: Scene3D, name: "Scène 3D", cube: true, projector: true, pal: S3D_PAL, noDens: true,
     meta: z => "scène 3D, " + (z.media ? z.mname || "modèle" : "démonstration") }
 };
