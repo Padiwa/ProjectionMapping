@@ -80,8 +80,8 @@ $("bPick").onclick = pickMedia;
 $("bCam").onclick = () => { if (sel) { sel.media = "camera"; sel.mname = ""; mediaUI(); save(); } };
 $("bSound").onclick = () => { if (sel) { sel.sound = !sel.sound; mediaUI(); save(); } };
 ctl.mfit.onchange = () => { if (sel) { sel.mfit = ctl.mfit.value; save(); } };
-$("fMedia").onchange = async e => {
-  const f = e.target.files[0], z = pickFor; e.target.value = ""; pickFor = null;
+$("fMedia").onchange = e => { const f = e.target.files[0], z = pickFor; e.target.value = ""; pickFor = null; useMedia(z, f); };
+async function useMedia(z, f) {   // depuis « Choisir un fichier… » ou un fichier déposé sur la fenêtre
   if (!f || !z || !zones.includes(z)) return;
   if (!/^(video|image)\//.test(f.type)) { toast("Choisis une vidéo ou une image"); return; }
   const id = "m" + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
@@ -91,7 +91,7 @@ $("fMedia").onchange = async e => {
   if (z === sel) { ctl.type.value = "media"; mediaUI(); }
   layout(z); save();
   if (!kept) toast("Média chargé, mais il ne sera pas mémorisé dans ce navigateur");   // succès visible : pas de message
-};
+}
 // Palette et taille : on modifie les éléments existants au lieu de relancer l'animation
 ctl.pal.onchange = () => { if (sel) { sel.pal = ctl.pal.value; sel.anim.recolor?.(); colorsUI(); save(); } };
 function effCols(z) {   // les trois couleurs réellement utilisées

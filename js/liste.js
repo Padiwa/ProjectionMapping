@@ -235,12 +235,17 @@ $("fImport").onchange = async e => {
   catch (err) { toast("Fichier non reconnu : choisis un export de Mapping vivant (.json)"); }
 };
 
+let fullAsked = 0;   // la sortie a-t-elle quitté le plein écran d'elle-même ?
 function toggleFull() {
+  fullAsked = Date.now();
   try {
     if (!document.fullscreenElement) { const r = document.documentElement.requestFullscreen?.(); r && r.catch(() => toast("Plein écran refusé ici : ouvre la page dans son propre onglet.")); }
     else document.exitFullscreen?.();
   } catch (e) { toast("Plein écran indisponible ici."); }
 }
+if (ROLE === "output") document.addEventListener("fullscreenchange", () => {
+  if (!document.fullscreenElement && Date.now() - fullAsked > 1000) toast("Plein écran quitté : double-clic ou F pour le reprendre");
+});
 function setShow(on, quiet) {
   const was = document.body.classList.contains("show");
   document.body.classList.toggle("show", on);

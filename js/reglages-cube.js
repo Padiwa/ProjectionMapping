@@ -66,15 +66,27 @@ if (ROLE === "control") {
   $("s3dSpin").onclick = () => { if (sel && sel.s3d) { set("spin", !sel.s3d.spin); press($("s3dSpin"), sel.s3d.spin); } };
   $("bModelDemo").onclick = () => { if (sel) { sel.media = null; sel.mname = ""; set("clip", 0); s3dUI(); } };
   $("bModel").onclick = () => { if (sel) { pickFor = sel; $("fModel").click(); } };
-  $("fModel").onchange = async e => {
-    const f = e.target.files[0], z = pickFor; e.target.value = ""; pickFor = null;
-    if (!f || !z || !zones.includes(z)) return;
-    if (!/\.(glb|gltf)$/i.test(f.name)) { toast("Choisis un modèle 3D au format .glb ou .gltf"); return; }
-    const id = "m" + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
-    const kept = await mediaPut({ id, name: f.name, type: /\.gltf$/i.test(f.name) ? "model/gltf+json" : "model/gltf-binary", blob: f });
-    z.media = id; z.mname = f.name; z.s3d = { ...sanitizeS3d(z.s3d), clip: -1 };
-    if (z === sel) s3dUI();
-    save();
-    if (!kept) toast("Modèle chargé, mais il ne sera pas mémorisé dans ce navigateur");
-  };
+  $("fModel").onchange = e => { const f = e.target.files[0], z = pickFor; e.target.value = ""; pickFor = null; useModel(z, f); };
+  // Un fichier déposé sur la fenêtre de contrôle : pas de boîte « Ouvrir », le projecteur garde son plein écran.
+  addEventListener("dragover", e => { if (e.dataTransfer.types.includes("Files")) { e.preventDefault(); e.dataTransfer.dropEffect = "copy"; } });
+  addEventListener("drop", e => {
+    const f = e.dataTransfer.files[0];
+    if (!f) return;
+    e.preventDefault();
+    if (!sel) { toast("Choisis d'abord une zone, puis dépose le fichier"); return; }
+    if (/\.(glb|gltf)$/i.test(f.name)) {
+      if (sel.type !== "scene3d") { toast("Un modèle 3D va dans une zone « Scène 3D »"); return; }
+      useModel(sel, f);
+    } else useMedia(sel, f);
+  });
+}
+async function useModel(z, f) {   // depuis « Charger un modèle… » ou un fichier déposé
+  if (!f || !z || !zones.includes(z)) return;
+  if (!/\.(glb|gltf)$/i.test(f.name)) { toast("Choisis un modèle 3D au format .glb ou .gltf"); return; }
+  const id = "m" + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+  const kept = await mediaPut({ id, name: f.name, type: /\.gltf$/i.test(f.name) ? "model/gltf+json" : "model/gltf-binary", blob: f });
+  z.media = id; z.mname = f.name; z.s3d = { ...sanitizeS3d(z.s3d), clip: -1 };
+  if (z === sel) s3dUI();
+  save();
+  if (!kept) toast("Modèle chargé, mais il ne sera pas mémorisé dans ce navigateur");
 }

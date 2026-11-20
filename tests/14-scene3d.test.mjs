@@ -1,3 +1,4 @@
+import fs from "node:fs";
 export const title = "scène 3D : calage du projecteur, modèles .glb et .gltf, sortie";
 export default async t => {
   const p = await t.app();
@@ -32,4 +33,15 @@ export default async t => {
   const W = await out.evaluate(() => [innerWidth, innerHeight]), oc = t.centre(z.v);
   const [ol] = await t.lum(out, [[oc[0] * W[0], oc[1] * W[1]]], 20);
   t.ok(ol > 20, `sortie projecteur : la scène 3D s'affiche (${ol})`);
+  // modèle déposé sur la fenêtre de contrôle : pas de boîte « Ouvrir », la sortie reste en plein écran
+  await out.keyboard.press("f"); await out.waitForTimeout(400);
+  const b64 = fs.readFileSync(t.fixture("animal.gltf")).toString("base64");
+  await p.evaluate(b64 => { const dt = new DataTransfer(); dt.items.add(new File([Uint8Array.from(atob(b64), c => c.charCodeAt(0))], "depose.gltf"));
+    document.getElementById("stage").dispatchEvent(new DragEvent("drop", { dataTransfer: dt, bubbles: true, cancelable: true })); }, b64);
+  await p.waitForTimeout(1500);
+  t.ok((await p.textContent("#s3dName")).includes("depose.gltf") && await p.locator("#s3dClip option").count() === 3, "modèle glissé sur la fenêtre : chargé avec ses animations");
+  await out.waitForTimeout(3000);
+  t.ok(await out.evaluate(() => !!document.fullscreenElement), "la sortie est restée en plein écran");
+  await out.evaluate(() => document.exitFullscreen()); await out.waitForTimeout(400);
+  t.ok(/double-clic ou F/.test(await out.evaluate(() => document.querySelector("#toast, .toast")?.textContent || "")), "plein écran quitté sans le demander : la sortie dit comment le reprendre");
 };
