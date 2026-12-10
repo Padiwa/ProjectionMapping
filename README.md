@@ -121,4 +121,10 @@ The app is developed and tested on Chromium. It needs WebGL. Without WebGL it fa
 
 ## Licence
 
-Three.js is distributed under the MIT licence: see `vendor/LICENSE-three.txt`. No licence has been chosen yet for the rest of the project.
+Mapping vivant is free software: you can redistribute it and/or modify it under the terms of the GNU Affero General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version. See [`LICENSE`](LICENSE) for the full text.
+
+In short: you may use, study, change and share it. If you distribute it, or let people use a modified version over a network (for example by hosting it on a website), you must make the complete source code of your version available to them under the same licence.
+
+This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU Affero General Public License for more details.
+
+The bundled Three.js files in `vendor/` keep their own MIT licence: see `vendor/LICENSE-three.txt`.
